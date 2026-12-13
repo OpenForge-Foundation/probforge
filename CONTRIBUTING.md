@@ -235,3 +235,39 @@ Run it before opening a pull request.
 | `clang-format.yml` | push to main/develop, all PRs | formatting check                                                                                          |
 | `python-distro.yml` | push to main/develop, all PRs | C++ build, `ctest`, wheel build, pytest                                                                   |
 | `wheels.yml` | push to main | `cibuildwheel` across Linux/Windows/macOS for 3.10–3.14, plus sdist build and an install-from-sdist check |
+
+Two more run on a narrower trigger: `stub.yml` (see [Type stubs](#type-stubs)) and `release.yml`, which
+publishes to PyPI on a `v*` tag.
+
+---
+
+## Dependency updates
+
+Dependabot raises weekly pull requests against `develop`, configured in
+[`.github/dependabot.yml`](.github/dependabot.yml). It watches the GitHub Actions pinned across the
+workflows, and the Python requirements in `pyproject.toml` and `requirements-dev.txt`.
+
+Most of these are a version number and nothing else. One is not:
+
+- **`stub-toolchain`** — a bump to `pybind11` or `pybind11-stubgen` changes what
+  `python/probforge/_probforge.pyi` should contain, so `stub.yml` will fail on it. Regenerate the stub
+  as described under [Type stubs](#type-stubs) and commit it into the same pull request. These two are
+  grouped on their own so this step cannot hide inside a bundle of unrelated bumps.
+
+Security updates are a repository setting rather than a file. Dependabot alerts and security updates
+live under **Settings -> Code security**, and raise pull requests for known vulnerabilities whatever
+the weekly schedule says.
+
+The config sets `versioning-strategy` explicitly, because this repository has two kinds of version
+specifier that want opposite treatment:
+
+| Where | Specifier | Means | Bump it? |
+|---|---|---|---|
+| `pyproject.toml`, `[project] dependencies` | `numpy>=1.21` | the **oldest** numpy an installer may have | No -- numpy 2.x already satisfies it |
+| `requirements-dev.txt` | `pybind11==3.1.0` | the **one** version CI installs | Yes -- a new release cannot satisfy a pin |
+
+`numpy>=1.21` does not mean "we use numpy 1.21"; it means 1.21 is the floor we support. Raising it would
+not gain anything, it would drop support for everyone below the new floor. Raise it only when the code
+actually starts needing a newer numpy. `increase-if-necessary` leaves a requirement alone when it already
+allows the new release, which gives both rows the behaviour they want from one setting.
+
