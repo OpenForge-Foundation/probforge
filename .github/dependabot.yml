@@ -1,0 +1,92 @@
+# Dependabot version updates.
+#
+# This file controls *version* updates only. Security updates are a repository
+# setting, not a file: turn on Dependabot alerts and Dependabot security
+# updates under Settings -> Code security. Those raise pull requests for known
+# vulnerabilities regardless of the schedule below.
+#
+# Pull requests target `develop`, not the default branch. Work lands on
+# develop, is reviewed there, and reaches main at a release; a dependency bump
+# opening against main would bypass that review and leave the two diverged.
+
+version: 2
+
+updates:
+    # ----------------------------------------------------------------------
+    # GitHub Actions
+    #
+    # `directory: "/"` is correct here: for this ecosystem Dependabot reads
+    # .github/workflows itself rather than the path given.
+    #
+    # Seven actions are pinned across the five workflows, two of them
+    # third-party (Jimver/cuda-toolkit, pypa/cibuildwheel). Those are the ones
+    # worth watching -- a stale third-party action is how the CUDA job broke
+    # when the runner image moved to Ubuntu 26.04.
+    # ----------------------------------------------------------------------
+    -   package-ecosystem: github-actions
+        directory: "/"
+        target-branch: develop
+        schedule:
+            interval: weekly
+            day: monday
+        open-pull-requests-limit: 5
+        groups:
+            # One pull request for all of them. Action bumps are usually a
+            # version number and nothing else, so reviewing them separately is
+            # churn for no gain.
+            actions:
+                patterns:
+                    - "*"
+
+    # ----------------------------------------------------------------------
+    # Python
+    #
+    # Covers pyproject.toml -- [build-system] requires, [project] dependencies
+    # and [project.optional-dependencies] -- and requirements-dev.txt.
+    #
+    # versioning-strategy is set explicitly rather than left to its default.
+    # This repository carries two kinds of specifier and they want opposite
+    # treatment: `numpy>=1.21` under [project] is a floor, the oldest numpy an
+    # installer may have, which every later numpy already satisfies; the `==`
+    # pins in requirements-dev.txt name one exact version for CI.
+    #
+    # increase-if-necessary is documented as leaving a requirement unchanged
+    # when it already allows the new release, so it leaves the floor alone and
+    # still bumps the pins, which a new release cannot satisfy.
+    #
+    # The default, `auto`, is documented only as trying to differentiate
+    # between app and library dependencies, and GitHub does not document what
+    # that resolves to for pip. It may well leave the floor alone too; naming
+    # the strategy means not depending on that inference.
+    # ----------------------------------------------------------------------
+    -   package-ecosystem: pip
+        directory: "/"
+        target-branch: develop
+        schedule:
+            interval: weekly
+            day: monday
+        open-pull-requests-limit: 5
+        versioning-strategy: increase-if-necessary
+        groups:
+            # pybind11 and pybind11-stubgen decide the contents of the
+            # committed python/probforge/_probforge.pyi, which the stub
+            # workflow regenerates and diffs. A bump to either one will fail
+            # that job until the stub is regenerated and committed in the same
+            # pull request -- 3.1.0 widened the hints across 156 signatures.
+            #
+            # They are grouped on their own so that extra step lands in a pull
+            # request about them and nothing else, instead of hiding inside a
+            # bundle of unrelated bumps. See CONTRIBUTING.md for how to
+            # regenerate the stub.
+            stub-toolchain:
+                patterns:
+                    - pybind11
+                    - pybind11-stubgen
+
+            # Everything else in one pull request.
+            python:
+                patterns:
+                    - "*"
+                exclude-patterns:
+                    - pybind11
+                    - pybind11-stubgen

@@ -13,6 +13,11 @@ on:
             - 'include/probforge/**'
             - 'python/probforge/_probforge.pyi'
             - 'CMakeLists.txt'
+            # pybind11 and pybind11-stubgen decide what the stub contains, so a
+            # bump to either changes it without touching a binding. Dependabot
+            # raises exactly that pull request.
+            - 'requirements-dev.txt'
+            - 'pyproject.toml'
             - '.github/workflows/stub.yml'
     workflow_dispatch:
 
