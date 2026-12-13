@@ -39,9 +39,7 @@ namespace fastdist::cuda::uniform {
     // Dispatcher
     void uniform_cdf_dispatcher(const double* x, double* output, const int n, const double a, const double b,
                                 const double stepSize) {
-        DeviceContext<double, double>& ctx = get_context<double, double>(n);
-
-        execute_cuda_kernel<double, double>(uniform_cdf_kernel, x, output, ctx.dev_in, ctx.dev_out, ctx.host_in, ctx.host_out, n,
+        execute_cuda_kernel<double, double>(uniform_cdf_kernel, x, output, n,
                                             StreamingThresholds::SIMPLE_MATH, a, b, stepSize);
     }
 } // namespace fastdist::cuda::uniform

@@ -31,9 +31,7 @@ namespace fastdist::cuda::normal {
     // Dispatcher
     void normal_pdf_dispatcher(const double* x, double* output, const int n, const double mu, const double sigma,
                                const double stepSize) {
-        DeviceContext<double, double>& ctx = get_context<double, double>(n);
-
-        execute_cuda_kernel<double, double>(normal_pdf_kernel, x, output, ctx.dev_in, ctx.dev_out, ctx.host_in, ctx.host_out, n,
+        execute_cuda_kernel<double, double>(normal_pdf_kernel, x, output, n,
                                             StreamingThresholds::COMPLEX_MATH, mu, sigma, stepSize);
     }
 } // namespace fastdist::cuda::normal

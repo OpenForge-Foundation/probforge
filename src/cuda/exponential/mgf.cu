@@ -31,9 +31,7 @@ namespace fastdist::cuda::exponential {
     // Dispatcher
     void exponential_mgf_dispatcher(const double* t, double* output, const int n, const double lambda,
                                     const double stepSize) {
-        DeviceContext<double, double>& ctx = get_context<double, double>(n);
-
-        execute_cuda_kernel<double, double>(exponential_mgf_kernel, t, output, ctx.dev_in, ctx.dev_out, ctx.host_in, ctx.host_out, n,
+        execute_cuda_kernel<double, double>(exponential_mgf_kernel, t, output, n,
                                             StreamingThresholds::SIMPLE_MATH, lambda, stepSize);
     }
 } // namespace fastdist::cuda::exponential

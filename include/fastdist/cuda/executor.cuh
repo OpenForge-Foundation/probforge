@@ -6,6 +6,7 @@
 #include <cstring> // For std::memcpy
 #include <cuda_runtime.h>
 #include <memory> // For std::unique_ptr
+#include <mutex>
 #include <stdexcept>
 #include <string>
 
@@ -76,15 +77,13 @@ namespace fastdist::cuda {
         DeviceContext(const size_t n) : dev_in(n), dev_out(n), host_in(n), host_out(n), capacity(n) {}
     };
 
+    // Pairs the lazily-grown buffer pool with the lock that makes
+    // "find-or-grow, then use" one atomic step instead of two.
     template<typename T, typename U>
-    static DeviceContext<T, U>& get_context(size_t n) {
-        static std::unique_ptr<DeviceContext<T, U>> instance = nullptr;
-
-        if (!instance || instance->capacity < n) {
-            instance = std::make_unique<DeviceContext<T, U>>(n);
-        }
-        return *instance;
-    }
+    struct ContextSlot {
+        std::mutex mutex;
+        std::unique_ptr<DeviceContext<T, U>> instance;
+    };
 
     template<typename InputT, typename OutputT, typename KernelFunc, typename... Args>
     static void execute_simple(KernelFunc kernel, const InputT* input, OutputT* output, CudaBuffer<InputT>& dev_in,
@@ -180,23 +179,39 @@ namespace fastdist::cuda {
     }
 
     template<typename InputT, typename OutputT, typename KernelFunc, typename... Args>
-    void execute_cuda_kernel(KernelFunc kernel, const InputT* input, OutputT* output, CudaBuffer<InputT>& dev_in,
-                             CudaBuffer<OutputT>& dev_out, PinnedBuffer<InputT>& host_in,
-                             PinnedBuffer<OutputT>& host_out, const int n, const int streaming_threshold,
-                             Args... args) // Additional kernel arguments (mu, sigma, lambda, stepSize, etc.)
+    static void execute_cuda_kernel(KernelFunc kernel, const InputT* input, OutputT* output, const int n,
+                                    const int streaming_threshold,
+                                    Args... args) // Additional kernel arguments (mu, sigma, lambda, stepSize, etc.)
     {
         if (n <= 0) return;
 
-        // Clear any sticky errors
+        // A sticky error means a previous kernel left the device in an error state.
+        // Recovering it would mean cudaDeviceReset(), which destroys every buffer and
+        // stream this process has allocated, not just this call's -- so surface it
+        // instead of trying to recover automatically.
         if (const cudaError_t err = cudaGetLastError(); err != cudaSuccess) {
-            fprintf(stderr, "CUDA has sticky error: %s\n", cudaGetErrorString(err));
-            cudaDeviceReset();
+            throw std::runtime_error("CUDA has a sticky error from a previous call: " + std::string(cudaGetErrorString(err)));
         }
 
+        // static: one slot per <InputT,OutputT> per .cu file. This function must stay
+        // static -- an external-linkage instantiation here would let two .cu files with
+        // identical kernel-arg shapes (e.g. normal_pdf.cu and normal_cdf.cu) get ODR-merged
+        // by the linker into one shared buffer pool and mutex.
+        static ContextSlot<InputT, OutputT> slot;
+        // Held for the whole call, not just the grow step: two threads sharing the same
+        // host/device buffers would corrupt each other's data even if only the pointer
+        // swap were protected.
+        std::lock_guard<std::mutex> lock(slot.mutex);
+
+        if (!slot.instance || slot.instance->capacity < static_cast<size_t>(n)) {
+            slot.instance = std::make_unique<DeviceContext<InputT, OutputT>>(static_cast<size_t>(n));
+        }
+        DeviceContext<InputT, OutputT>& ctx = *slot.instance;
+
         if (n < streaming_threshold) {
-            execute_simple(kernel, input, output, dev_in, dev_out, host_in, host_out, n, args...);
+            execute_simple(kernel, input, output, ctx.dev_in, ctx.dev_out, ctx.host_in, ctx.host_out, n, args...);
         } else {
-            execute_streaming(kernel, input, output, dev_in, dev_out, host_in, host_out, n, args...);
+            execute_streaming(kernel, input, output, ctx.dev_in, ctx.dev_out, ctx.host_in, ctx.host_out, n, args...);
         }
     }
 } // namespace fastdist::cuda
