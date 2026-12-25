@@ -714,4 +714,4 @@ def z_score(x: typing.SupportsFloat | typing.SupportsIndex, mu: typing.SupportsF
     """
     Compute z-score for normal distribution
     """
-__version__: str = '0.1.0'
+__version__: str = '0.2.0'

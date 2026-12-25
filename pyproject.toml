@@ -45,14 +45,9 @@ keywords = [
     "pybind11",
 ]
 
-# The bare-email entry carries the contact address setup.py published as
-# `author_email`. It belongs to neither of the two commit identities in the
-# history, so it is left unattributed rather than pinned to the wrong person;
-# fold it into whichever author it belongs to when that is known.
 authors = [
-    { name = "Emanuel McGrail" },
+    { name = "Emanuel McGrail", email = "mcgrailmanny@gmail.com" },
     { name = "Zachery Pipes" },
-    { email = "geometrydashgodwave@gmail.com" },
 ]
 
 classifiers = [
