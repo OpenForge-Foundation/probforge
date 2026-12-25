@@ -4,6 +4,7 @@
 #include <probforge/math/discrete_uniform.h>
 #include <probforge/math/rng.h>
 #include <random>
+#include "special.h"
 
 namespace probforge::math {
 
@@ -69,23 +70,18 @@ namespace probforge::math {
             return std::numeric_limits<double>::quiet_NaN();
         }
 
-        if (t == 0.0) {
-            return 1.0;
-        }
-
-        const double n = support_size(a, b);
-
-        // expm1 on both: written as (e^t)^n - 1 over e^t - 1, both subtractions
-        // cancel for small t, and the power squares its rounding error on top.
-        return std::exp(t * static_cast<double>(a)) * std::expm1(t * n) / (n * std::expm1(t));
+        return std::exp(discrete_uniform_cgf_scalar(t, a, b));
     }
 
     double discrete_uniform_cgf_scalar(const double t, const int a, const int b) {
-        const double mgf = discrete_uniform_mgf_scalar(t, a, b);
-        if (!std::isfinite(mgf) || mgf <= 0.0) {
+        if (!std::isfinite(t) || a > b) {
             return std::numeric_limits<double>::quiet_NaN();
         }
-        return std::log(mgf);
+
+        // log of e^(t mean) sinh(nt/2) / (n sinh(t/2)). Taking the log of the MGF instead
+        // overflowed or underflowed for most t outside [-10, 10].
+        return t * discrete_uniform_mean(a, b) + detail::log_sinhc(0.5 * t * support_size(a, b)) -
+               detail::log_sinhc(0.5 * t);
     }
 
     int discrete_uniform_sample(const int a, const int b) {

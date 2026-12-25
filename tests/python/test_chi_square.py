@@ -266,3 +266,14 @@ def test_pdf_is_finite_for_large_degrees_of_freedom(k):
     value = ChiSquare(k).pdf(x)
     assert math.isfinite(value)
     assert value == pytest.approx(expected, rel=1e-10)
+
+
+@pytest.mark.parametrize("k", [2e5, 2e6, 2e9])
+def test_cdf_holds_for_large_degrees_of_freedom(k):
+    """At its mean the CDF tends to 1/2 + 1/(3 sqrt(pi k)); k = 2e6 was once wrong by 12%."""
+    assert ChiSquare(k).cdf(k) == pytest.approx(0.5 + 1.0 / (3.0 * math.sqrt(math.pi * k)), rel=1e-7, abs=0.0)
+
+
+def test_cgf_keeps_its_digits_for_small_t():
+    """log(1 - 2t) lost most of its digits as t approached 0; K(t) is k t to first order."""
+    assert ChiSquare(5.0).cgf_scalar(1e-14) == pytest.approx(5e-14, rel=1e-12, abs=0.0)

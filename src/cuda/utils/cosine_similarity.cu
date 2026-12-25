@@ -22,9 +22,8 @@ namespace probforge::cuda::utils {
 
         const int n = end - start;
 
-        double dot = 0.0;
-        double norm_x = 0.0;
-        double norm_y = 0.0;
+        double max_x = 0.0;
+        double max_y = 0.0;
 
         for (int i = 0; i < n; ++i) {
             const double xv = x_input[start + i];
@@ -35,17 +34,30 @@ namespace probforge::cuda::utils {
                 return;
             }
 
+            max_x = fmax(max_x, fabs(xv));
+            max_y = fmax(max_y, fabs(yv));
+        }
+
+        if (max_x == 0.0 || max_y == 0.0) {
+            output[actual_b] = nan("");
+            return;
+        }
+
+        // Only direction matters, so scaling each vector first keeps the squares in range.
+        double dot = 0.0;
+        double norm_x = 0.0;
+        double norm_y = 0.0;
+
+        for (int i = 0; i < n; ++i) {
+            const double xv = x_input[start + i] / max_x;
+            const double yv = y_input[start + i] / max_y;
             dot += xv * yv;
             norm_x += xv * xv;
             norm_y += yv * yv;
         }
 
-        if (norm_x == 0.0 || norm_y == 0.0) {
-            output[actual_b] = nan("");
-            return;
-        }
-
-        output[actual_b] = dot / (sqrt(norm_x) * sqrt(norm_y));
+        // Rounding can leave parallel vectors just past 1, which acos() turns into NaN.
+        output[actual_b] = fmin(fmax(dot / (sqrt(norm_x) * sqrt(norm_y)), -1.0), 1.0);
     }
 
     // Host entry point: copies the batch to the device, launches one thread per

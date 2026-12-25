@@ -46,7 +46,7 @@ namespace probforge::math {
     double chi_square_cgf_scalar(const double t, const double k) {
         if (!std::isfinite(t) || !std::isfinite(k) || k <= 0.0 || t >= 0.5)
             return std::numeric_limits<double>::quiet_NaN();
-        return -0.5 * k * std::log(1.0 - 2.0 * t);
+        return -0.5 * k * std::log1p(-2.0 * t);
     }
 
     double chi_square_sample(const double k) {

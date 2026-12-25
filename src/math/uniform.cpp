@@ -5,11 +5,17 @@
 #include <probforge/math/rng.h>
 #include <probforge/math/uniform.h>
 #include <random>
+#include "special.h"
 
 namespace probforge::math {
 
+    namespace {
+        // The width must be finite too: bounds near +-1e308 are fine alone but overflow b - a.
+        inline bool bounds_valid(const double a, const double b) { return a < b && std::isfinite(b - a); }
+    } // namespace
+
     double uniform_pdf_scalar(const double x, const double a, const double b) {
-        if (!std::isfinite(a) || !std::isfinite(b) || a >= b || !std::isfinite(x)) {
+        if (!bounds_valid(a, b) || !std::isfinite(x)) {
             return std::numeric_limits<double>::quiet_NaN();
         }
 
@@ -21,7 +27,7 @@ namespace probforge::math {
     }
 
     double uniform_cdf_scalar(const double x, const double a, const double b) {
-        if (!std::isfinite(a) || !std::isfinite(b) || a >= b || !std::isfinite(x)) {
+        if (!bounds_valid(a, b) || !std::isfinite(x)) {
             return std::numeric_limits<double>::quiet_NaN();
         }
 
@@ -32,15 +38,15 @@ namespace probforge::math {
     }
 
     double uniform_mean(const double a, const double b) {
-        if (!std::isfinite(a) || !std::isfinite(b) || a >= b) {
+        if (!bounds_valid(a, b)) {
             return std::numeric_limits<double>::quiet_NaN();
         }
 
-        return 0.5 * (a + b);
+        return 0.5 * a + 0.5 * b;
     }
 
     double uniform_variance(const double a, const double b) {
-        if (!std::isfinite(a) || !std::isfinite(b) || a >= b) {
+        if (!bounds_valid(a, b)) {
             return std::numeric_limits<double>::quiet_NaN();
         }
 
@@ -48,7 +54,7 @@ namespace probforge::math {
     }
 
     double uniform_stddev(const double a, const double b) {
-        if (!std::isfinite(a) || !std::isfinite(b) || a >= b) {
+        if (!bounds_valid(a, b)) {
             return std::numeric_limits<double>::quiet_NaN();
         }
 
@@ -56,31 +62,25 @@ namespace probforge::math {
     }
 
     double uniform_mgf_scalar(const double t, const double a, const double b) {
-        if (!std::isfinite(a) || !std::isfinite(b) || a >= b || !std::isfinite(t)) {
+        if (!bounds_valid(a, b) || !std::isfinite(t)) {
             return std::numeric_limits<double>::quiet_NaN();
         }
 
-        if (t == 0.0) return 1.0;
-
-        // expm1 on both terms: the -1 cancels in the difference, but
-        // exp(bt) - exp(at) loses the leading digits for small t. At t = 1e-13
-        // the plain form left only four correct digits.
-        return (std::expm1(b * t) - std::expm1(a * t)) / (t * (b - a));
+        return std::exp(uniform_cgf_scalar(t, a, b));
     }
 
     double uniform_cgf_scalar(const double t, const double a, const double b) {
-        if (!std::isfinite(a) || !std::isfinite(b) || a >= b || !std::isfinite(t)) {
+        if (!bounds_valid(a, b) || !std::isfinite(t)) {
             return std::numeric_limits<double>::quiet_NaN();
         }
 
-        const double mgf = uniform_mgf_scalar(t, a, b);
-        if (mgf <= 0.0) return std::numeric_limits<double>::quiet_NaN();
-
-        return std::log(mgf);
+        // log of e^(t mean) sinh(h) / h with h = t(b-a)/2, which neither cancels for small
+        // t nor overflows for large t the way log(MGF) did.
+        return t * uniform_mean(a, b) + detail::log_sinhc(0.5 * t * (b - a));
     }
 
     double uniform_sample(const double a, const double b) {
-        if (!std::isfinite(a) || !std::isfinite(b) || a >= b) {
+        if (!bounds_valid(a, b)) {
             return std::numeric_limits<double>::quiet_NaN();
         }
 
@@ -92,7 +92,7 @@ namespace probforge::math {
     void uniform_pdf_batch(const double* x_data, double* output, const size_t n, const double a, const double b,
                            const double stepSize) {
         // The density is constant on [a, b], so hoist it.
-        if (!std::isfinite(a) || !std::isfinite(b) || a >= b) {
+        if (!bounds_valid(a, b)) {
             std::fill_n(output, n, std::numeric_limits<double>::quiet_NaN());
             return;
         }
@@ -110,7 +110,7 @@ namespace probforge::math {
     }
     void uniform_cdf_batch(const double* x_data, double* output, const size_t n, const double a, const double b,
                            const double stepSize) {
-        if (!std::isfinite(a) || !std::isfinite(b) || a >= b) {
+        if (!bounds_valid(a, b)) {
             std::fill_n(output, n, std::numeric_limits<double>::quiet_NaN());
             return;
         }

@@ -105,42 +105,51 @@ CUDA_THRESHOLDS = copy.deepcopy(_DEFAULT_CUDA_THRESHOLDS)
 # Configuration Path
 # ----------------------------------------------------------------------------------------------------------------------
 
-if platform.system() == "Windows":
-    CONFIG_FILE = Path.home() / "AppData" / "Local" / "probforge" / "config.json"
-else:
-    CONFIG_FILE = Path.home() / ".config" / "probforge" / "config.json"
+try:
+    if platform.system() == "Windows":
+        CONFIG_FILE = Path.home() / "AppData" / "Local" / "probforge" / "config.json"
+    else:
+        CONFIG_FILE = Path.home() / ".config" / "probforge" / "config.json"
+except RuntimeError:
+    # No home directory, as in a container running under an arbitrary user id.
+    CONFIG_FILE = Path("probforge-config.json").absolute()
+
+
+def _is_threshold(value: object) -> bool:
+    """Whether `value` can be a CUDA threshold: a positive integer, and not a bool."""
+
+    return isinstance(value, int) and not isinstance(value, bool) and value > 0
 
 
 def _load_config():
     """
     Load the CUDA threshold configuration from disk.
 
-    This function attempts to read the JSON configuration file located at `CONFIG_FILE`.
-    If the file exists and is valid, it updates the global `CUDA_THRESHOLDS` dictionary
-    with the stored thresholds. If the file is missing or corrupted, it initializes
-    `CUDA_THRESHOLDS` with the default values and writes a fresh configuration file.
+    Starts from the defaults and applies each threshold in `CONFIG_FILE` that names a
+    known function and is a positive integer. Anything else in the file is ignored: this
+    runs on import, so a damaged file must not stop the package from loading.
 
     Side Effects:
         - Modifies the global variable `CUDA_THRESHOLDS`.
-        - May create or overwrite the configuration file on disk.
-
-    Raises:
-        JSONDecodeError: If the file exists but is not valid JSON (handled internally).
     """
 
     global CUDA_THRESHOLDS
     CUDA_THRESHOLDS = copy.deepcopy(_DEFAULT_CUDA_THRESHOLDS)
 
     try:
-        data = json.loads(CONFIG_FILE.read_text())
-    except (OSError, json.JSONDecodeError):
+        data = json.loads(CONFIG_FILE.read_text(encoding="utf-8"))
+    except (OSError, ValueError, RecursionError):
         return  # absent, unreadable, or corrupt --> use defaults
 
-    for key, value in data.items():
-        if key in CUDA_THRESHOLDS and isinstance(value, dict):
-            CUDA_THRESHOLDS[key].update(value)
-        else:
-            CUDA_THRESHOLDS[key] = value
+    if not isinstance(data, dict):
+        return
+    for class_name, functions in CUDA_THRESHOLDS.items():
+        stored = data.get(class_name)
+        if not isinstance(stored, dict):
+            continue
+        for function_name in functions:
+            if _is_threshold(stored.get(function_name)):
+                functions[function_name] = stored[function_name]
 
 
 def _save_config():
@@ -155,7 +164,7 @@ def _save_config():
     """
 
     CONFIG_FILE.parent.mkdir(parents=True, exist_ok=True)
-    CONFIG_FILE.write_text(json.dumps(CUDA_THRESHOLDS, indent=4))
+    CONFIG_FILE.write_text(json.dumps(CUDA_THRESHOLDS, indent=4), encoding="utf-8")
 
 
 # ----------------------------------------------------------------------------------------------------------------------
@@ -201,7 +210,7 @@ def _get_dist_class_map():
     return _DIST_CLASS_MAP
 
 
-def _get_function_pair(fd_function):
+def _get_function_pair(function_name):
     global _FUNCTION_REGISTRY
 
     # Built on first use rather than at import time.
@@ -232,10 +241,10 @@ def _get_function_pair(fd_function):
             "logit": ("logit_cpu", "logit_cuda"),
         }
 
-    if fd_function not in _FUNCTION_REGISTRY:
-        raise KeyError(f"Function {fd_function} not found in registry.")
+    if function_name not in _FUNCTION_REGISTRY:
+        raise KeyError(f"Function {function_name} not found in registry.")
 
-    return _FUNCTION_REGISTRY[fd_function]
+    return _FUNCTION_REGISTRY[function_name]
 
 
 # ----------------------------------------------------------------------------------------------------------------------
@@ -243,7 +252,7 @@ def _get_function_pair(fd_function):
 # ----------------------------------------------------------------------------------------------------------------------
 
 
-def _benchmark(fd_function: str, display: int = 0, *args) -> int:
+def _benchmark(function_name: str, display: int = 0, *args) -> int:
     """
     Determine the optimal CUDA threshold for a given distribution function.
 
@@ -254,7 +263,7 @@ def _benchmark(fd_function: str, display: int = 0, *args) -> int:
 
     Parameters
     ----------
-    fd_function : str
+    function_name : str
         The function name in the format "<class>_<function>" corresponding to an entry
         in `_FUNCTION_MAP`.
     display : int, optional
@@ -284,8 +293,8 @@ def _benchmark(fd_function: str, display: int = 0, *args) -> int:
         return master_array[:size]
 
     # Get the CPU and CUDA function references
-    cpu_name, cuda_name = _get_function_pair(fd_function)
-    class_name, _ = fd_function.split("_", 1)
+    cpu_name, cuda_name = _get_function_pair(function_name)
+    class_name, _ = function_name.split("_", 1)
     dist_cls = _get_dist_class_map()[class_name]
     instance = dist_cls(*args)
     cpu_func = getattr(instance, cpu_name)
@@ -305,7 +314,7 @@ def _benchmark(fd_function: str, display: int = 0, *args) -> int:
         """)
 
     if cuda_name is None:
-        raise RuntimeError(f"CUDA not available for {fd_function}")
+        raise RuntimeError(f"CUDA not available for {function_name}")
 
     # The starting low and high
     lo, hi = 0, len(_DEFAULT_SPACE_ARRAY) - 1
@@ -316,11 +325,11 @@ def _benchmark(fd_function: str, display: int = 0, *args) -> int:
 
     while lo < hi:
         mid = (lo + hi) // 2
+        validate_gpu_capacity(_DEFAULT_SPACE_ARRAY[mid], 8)
+
         test_args = (get_array(_DEFAULT_SPACE_ARRAY[mid]), *args)
         cuda_time = _func_loop(cuda_func, validation_reps, *test_args)
         cpu_time = _func_loop(cpu_func, validation_reps, *test_args)
-
-        validate_gpu_capacity(_DEFAULT_SPACE_ARRAY[mid], 8)
 
         if cuda_time > cpu_time:
             lo = mid + 1
@@ -393,7 +402,7 @@ def _func_loop(function, repetitions, *args) -> float:
 # ----------------------------------------------------------------------------------------------------------------------
 # String Utilities
 # ----------------------------------------------------------------------------------------------------------------------
-def merge_name_and_class(fd_class: str, probforge_subfunction: str) -> str:
+def merge_name_and_class(class_name: str, probforge_subfunction: str) -> str:
     """
     Combine a distribution class name and subfunction name into a single string.
 
@@ -402,7 +411,7 @@ def merge_name_and_class(fd_class: str, probforge_subfunction: str) -> str:
 
     Parameters
     ----------
-    fd_class : str
+    class_name : str
         The name of the distribution class (e.g., "normal").
     probforge_subfunction : str
         The name of the function (e.g., "pdf", "cdf").
@@ -413,7 +422,7 @@ def merge_name_and_class(fd_class: str, probforge_subfunction: str) -> str:
         A string in the format "<class>_<function>".
     """
 
-    return fd_class + "_" + probforge_subfunction
+    return class_name + "_" + probforge_subfunction
 
 
 def split_name_and_class(func: str) -> tuple[str, str]:
@@ -428,7 +437,7 @@ def split_name_and_class(func: str) -> tuple[str, str]:
     Returns
     -------
     tuple[str, str]
-        A tuple `(fd_class, probforge_subfunction)`.
+        A tuple `(class_name, probforge_subfunction)`.
 
     Raises
     ------
@@ -440,8 +449,8 @@ def split_name_and_class(func: str) -> tuple[str, str]:
         raise ValueError(
             f"Function name '{func}' must be in the format <class>_<function>"
         )
-    fd_class, probforge_subfunction = func.split("_", 1)
-    return fd_class, probforge_subfunction
+    class_name, probforge_subfunction = func.split("_", 1)
+    return class_name, probforge_subfunction
 
 
 # ----------------------------------------------------------------------------------------------------------------------
@@ -485,42 +494,42 @@ def auto_tune(
     if display > 0:
         print("--- Starting benchmarking ---")
     if classes is not None:
-        for fd_class in classes:
-            if fd_class not in CUDA_THRESHOLDS:
-                raise ValueError(f"\tClass {fd_class} not found in CUDA_THRESHOLDS")
+        for class_name in classes:
+            if class_name not in CUDA_THRESHOLDS:
+                raise ValueError(f"\tClass {class_name} not found in CUDA_THRESHOLDS")
             if display > 0:
-                print(f"\tBenchmarking class {fd_class}")
-            for fd_function in CUDA_THRESHOLDS[fd_class]:
-                test_arguments = _TESTING_PARAMETERS[fd_class]()
+                print(f"\tBenchmarking class {class_name}")
+            for function_name in CUDA_THRESHOLDS[class_name]:
+                test_arguments = _TESTING_PARAMETERS[class_name]()
                 if display > 0:
-                    print(f"\t- Function: {fd_function}{test_arguments}")
-                CUDA_THRESHOLDS[fd_class][fd_function] = _benchmark(
-                    merge_name_and_class(fd_class, fd_function),
+                    print(f"\t- Function: {function_name}{test_arguments}")
+                CUDA_THRESHOLDS[class_name][function_name] = _benchmark(
+                    merge_name_and_class(class_name, function_name),
                     display,
                     *test_arguments,
                 )
 
     if functions is not None:
         for func in functions:
-            fd_class, fd_function = split_name_and_class(func)
-            if fd_class not in CUDA_THRESHOLDS:
-                raise ValueError(f"\tClass {fd_class} not found in CUDA_THRESHOLDS")
-            if fd_function not in CUDA_THRESHOLDS[fd_class]:
+            class_name, function_name = split_name_and_class(func)
+            if class_name not in CUDA_THRESHOLDS:
+                raise ValueError(f"\tClass {class_name} not found in CUDA_THRESHOLDS")
+            if function_name not in CUDA_THRESHOLDS[class_name]:
                 raise ValueError(
-                    f"\tFunction {fd_function} not found in class {fd_class}"
+                    f"\tFunction {function_name} not found in class {class_name}"
                 )
-            if classes is not None and fd_class in classes:
+            if classes is not None and class_name in classes:
                 if display > 0:
                     print(
-                        f"\tFunction {func} has already been processed in class {fd_class}"
+                        f"\tFunction {func} has already been processed in class {class_name}"
                     )
                 continue  # Continue to the next function since the class benchmarks have already been run
 
-            test_arguments = _TESTING_PARAMETERS[fd_class]()
+            test_arguments = _TESTING_PARAMETERS[class_name]()
             if display > 0:
                 print(f"\tBenchmarking function {func}")
-            CUDA_THRESHOLDS[fd_class][fd_function] = _benchmark(
-                merge_name_and_class(fd_class, fd_function), display, *test_arguments
+            CUDA_THRESHOLDS[class_name][function_name] = _benchmark(
+                merge_name_and_class(class_name, function_name), display, *test_arguments
             )
 
     if display > 0:
@@ -554,8 +563,11 @@ def get_cuda_threshold(func_name: str) -> int:
     if not func_name:
         raise ValueError("Must pass the function name as <class>_<function>")
 
-    fd_class, fd_func = split_name_and_class(func_name)
-    return CUDA_THRESHOLDS[fd_class][fd_func]
+    class_name, function_name = split_name_and_class(func_name)
+    try:
+        return CUDA_THRESHOLDS[class_name][function_name]
+    except KeyError:
+        raise ValueError(f"Function {func_name} was not found") from None
 
 
 def set_cuda_threshold(func_name: str, value: int) -> None:
@@ -576,22 +588,22 @@ def set_cuda_threshold(func_name: str, value: int) -> None:
     ------
     ValueError
         If `func_name` is invalid, the class or function is not found,
-        or if `value` is not a positive number.
+        or if `value` is not a positive integer.
     """
 
     if not func_name:
         raise ValueError("Must pass the function name as <class>_<function>")
 
-    fd_class, fd_func = split_name_and_class(func_name)
+    class_name, function_name = split_name_and_class(func_name)
 
-    if fd_class not in CUDA_THRESHOLDS:
-        raise ValueError(f"Class {fd_class} was not found")
-    if fd_func not in CUDA_THRESHOLDS[fd_class]:
-        raise ValueError(f"Function {fd_func} was not found in class {fd_class}")
-    if value <= 0:
-        raise ValueError("CUDA Threshold value must be a positive number")
+    if class_name not in CUDA_THRESHOLDS:
+        raise ValueError(f"Class {class_name} was not found")
+    if function_name not in CUDA_THRESHOLDS[class_name]:
+        raise ValueError(f"Function {function_name} was not found in class {class_name}")
+    if not _is_threshold(value):
+        raise ValueError("CUDA Threshold value must be a positive integer")
 
-    CUDA_THRESHOLDS[fd_class][fd_func] = value
+    CUDA_THRESHOLDS[class_name][function_name] = value
 
 
 _NVML_STATE = None  # None = not yet attempted, True = initialized, False = unavailable

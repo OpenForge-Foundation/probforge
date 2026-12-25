@@ -350,3 +350,44 @@ def test_cdf_terminates_early_for_a_huge_argument():
     elapsed = time.perf_counter() - start
     assert got == 1.0
     assert elapsed < 1.0, f"took {elapsed:.2f}s; the tail sum is not terminating early"
+
+
+@pytest.mark.parametrize("lam", [1e6, 1e9, 1e15])
+def test_cdf_returns_promptly_for_large_lambda(lam):
+    """Summing lambda terms held the GIL for minutes. At the mean, P is 1/2 + 2/(3 sqrt(2 pi lambda))."""
+    want = 0.5 + 2.0 / (3.0 * math.sqrt(2.0 * math.pi * lam))
+    assert Poisson(lam).cdf(lam) == pytest.approx(want, rel=1e-8, abs=0.0)
+
+
+def test_pmf_keeps_its_digits_for_large_lambda():
+    """At x = lambda the PMF is e^(-1/(12 lambda)) / sqrt(2 pi lambda); lgamma lost eight digits."""
+    lam = 1e8
+    want = math.exp(-1.0 / (12.0 * lam)) / math.sqrt(2.0 * math.pi * lam)
+    assert Poisson(lam).pmf(lam) == pytest.approx(want, rel=1e-13, abs=0.0)
+
+
+@pytest.mark.parametrize("lam", [1e8, 5e9, 1e12])
+def test_sample_does_not_wrap_for_large_lambda(lam):
+    """Counts beyond 2**31 used to overflow the return type or never finish."""
+    assert abs(Poisson(lam).sample() - lam) < 8 * math.sqrt(lam)
+
+
+def test_cgf_keeps_its_digits_for_small_t():
+    """e^t - 1 cancels near 0; K(t) is lambda t to first order."""
+    assert Poisson(2.5).cgf(1e-14) == pytest.approx(2.5e-14, rel=1e-12, abs=0.0)
+
+
+@pytest.mark.parametrize("x, lam, want", [(1e12, 1e-300, 1.0), (1e12, 1e300, 0.0), (1e300, 1e300, 0.5)])
+def test_cdf_is_never_nan_for_extreme_arguments(x, lam, want):
+    """Ratios of x to lambda past the double range must still give a probability."""
+    assert Poisson(lam).cdf(x) == want
+
+
+@pytest.mark.skipif(not Poisson.is_cuda_available(), reason="needs a CUDA build and device")
+@pytest.mark.parametrize("lam", [0.5, 300.0, 5e3, 1e6, 1e15])
+def test_cuda_matches_cpu(lam):
+    """The CDF kernel cast x to int and summed from 0, which past 2**31 never ended."""
+    rng = np.random.default_rng(0)
+    x = np.concatenate([[0.0, 2147483647.0, 3e9], np.floor(np.abs(rng.normal(lam, math.sqrt(lam), 500)))])
+    assert Poisson._cdf_cuda(x, lam).tolist() == pytest.approx([Poisson._cdf_scalar(v, lam) for v in x], rel=1e-12)
+    assert Poisson._pmf_cuda(x, lam).tolist() == pytest.approx([Poisson._pmf_scalar(v, lam) for v in x], rel=1e-12)

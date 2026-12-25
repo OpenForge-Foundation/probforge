@@ -197,7 +197,7 @@ def primitive_cases(sizes):
 def scalar_cases():
     xs = np.random.default_rng(7).normal(0.0, 1.0, SCALAR_N)
 
-    def fd_loop(fn, *args):
+    def pf_loop(fn, *args):
         return lambda: [fn(float(v), *args) for v in xs]
 
     def sp_loop(fn, *args, **kw):
@@ -208,7 +208,7 @@ def scalar_cases():
     xs_pos = np.abs(np.random.default_rng(8).normal(3.0, 1.5, SCALAR_N)) + 0.01
     xs_unit = np.random.default_rng(9).uniform(0.01, 0.99, SCALAR_N)
 
-    def fd_loop_on(values, fn, *args):
+    def pf_loop_on(values, fn, *args):
         return lambda: [fn(float(v), *args) for v in values]
 
     def sp_loop_on(values, fn, *args, **kw):
@@ -216,22 +216,22 @@ def scalar_cases():
 
     return [
         ("normal_pdf", SCALAR_N,
-         fd_loop(core.normal_pdf_scalar, 0.0, 1.0),
+         pf_loop(core.normal_pdf_scalar, 0.0, 1.0),
          sp_loop(sps.norm.pdf, 0.0, 1.0)),
         ("normal_cdf", SCALAR_N,
-         fd_loop(core.normal_cdf_scalar, 0.0, 1.0),
+         pf_loop(core.normal_cdf_scalar, 0.0, 1.0),
          sp_loop(sps.norm.cdf, 0.0, 1.0)),
         # The three iterative CDFs. They have no *_cpu batch path, so scalar is
         # the only way to track them -- and they are the most expensive
         # routines in the library, so a regression here matters most.
         ("gamma_cdf", SCALAR_N,
-         fd_loop_on(xs_pos, core.gamma_cdf_scalar, 3.0, 2.0),
+         pf_loop_on(xs_pos, core.gamma_cdf_scalar, 3.0, 2.0),
          sp_loop_on(xs_pos, sps.gamma.cdf, 3.0, 0.0, 2.0)),
         ("chi_square_cdf", SCALAR_N,
-         fd_loop_on(xs_pos, core.chi_square_cdf_scalar, 6.0),
+         pf_loop_on(xs_pos, core.chi_square_cdf_scalar, 6.0),
          sp_loop_on(xs_pos, sps.chi2.cdf, 6.0)),
         ("beta_cdf", SCALAR_N,
-         fd_loop_on(xs_unit, core.beta_cdf_scalar, 2.0, 5.0),
+         pf_loop_on(xs_unit, core.beta_cdf_scalar, 2.0, 5.0),
          sp_loop_on(xs_unit, sps.beta.cdf, 2.0, 5.0)),
     ]
 
@@ -303,29 +303,29 @@ def warm_up_gpu(seconds: float = 3.0) -> str:
 def run(sizes, sample_sizes) -> list[Result]:
     results: list[Result] = []
 
-    for case, n, fd, sp in batch_cases(sizes):
+    for case, n, pf, sp in batch_cases(sizes):
         # Big arrays are slow enough that one call per round is plenty; small
         # ones need repetition to rise above timer resolution.
         inner = 50 if n <= 1_000 else 1
         # 15 rounds rather than the default 7: the cheapest cases take ~1.5 ms a
         # call, so 7 rounds span ~10 ms, and one burst of background load can
         # cover all of them and leave no clean minimum.
-        results.append(measure("batch", case, n, fd, sp, "scipy", inner=inner, repeat=15))
+        results.append(measure("batch", case, n, pf, sp, "scipy", inner=inner, repeat=15))
         print(f"  batch  {case:<18} n={n:<9,} {_fmt(results[-1])}")
 
-    for case, n, fd, prim in primitive_cases(sizes):
+    for case, n, pf, prim in primitive_cases(sizes):
         inner = 50 if n <= 1_000 else 1
-        results.append(measure("primitives", case, n, fd, prim, "numpy/scipy.special",
+        results.append(measure("primitives", case, n, pf, prim, "numpy/scipy.special",
                                inner=inner, repeat=15))
         print(f"  prims  {case:<18} n={n:<9,} {_fmt(results[-1])}")
 
-    for case, n, fd, sp in scalar_cases():
+    for case, n, pf, sp in scalar_cases():
         # More rounds than the batch cases get. These loops are dominated by
         # per-call Python overhead, which the interpreter varies far more than
         # it varies compiled work, so the minimum needs more samples to settle
         # near the truth. At 7 rounds two runs of an unchanged normal_cdf
         # differed by 8%, which is enough to look like a regression.
-        results.append(measure("scalar", case, n, fd, sp, "scipy", repeat=21))
+        results.append(measure("scalar", case, n, pf, sp, "scipy", repeat=21))
         print(f"  scalar {case:<18} n={n:<9,} {_fmt(results[-1])}")
 
     cuda_list = list(cuda_cases(sizes))
@@ -339,17 +339,17 @@ def run(sizes, sample_sizes) -> list[Result]:
         results.append(measure("cuda", case, n, gpu, cpu, "probforge-cpu", repeat=15))
         print(f"  cuda   {case:<18} n={n:<9,} {_fmt(results[-1])}")
 
-    for case, n, fd, np_fn in sample_cases(sample_sizes):
+    for case, n, pf, np_fn in sample_cases(sample_sizes):
         # No correctness check: both draw from their own RNG, so the outputs
         # are different random numbers by construction. measure() would flag
         # that as a mismatch, so the baseline is timed as a separate case.
-        fd_result = measure("sample", case, n, fd)
+        pf_result = measure("sample", case, n, pf)
         np_result = measure("sample", case, n, np_fn)
-        fd_result.baseline_s = np_result.probforge_s
-        fd_result.baseline_name = "numpy"
-        fd_result.baseline_noise_pct = np_result.probforge_noise_pct
-        results.append(fd_result)
-        print(f"  sample {case:<18} n={n:<9,} {_fmt(fd_result)}")
+        pf_result.baseline_s = np_result.probforge_s
+        pf_result.baseline_name = "numpy"
+        pf_result.baseline_noise_pct = np_result.probforge_noise_pct
+        results.append(pf_result)
+        print(f"  sample {case:<18} n={n:<9,} {_fmt(pf_result)}")
 
     return results
 

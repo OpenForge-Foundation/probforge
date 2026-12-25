@@ -1,10 +1,18 @@
 // Statistical and combinatorial helpers. See include/probforge/math/utils.h.
 #include "probforge/math/utils.h"
+#include <algorithm>
 #include <cmath>
 #include <limits>
 #include <vector>
 
 namespace probforge::math {
+
+    namespace {
+        // Rounding allowance when checking that probabilities add up.
+        constexpr double PROBABILITY_SLACK = 1e-9;
+        // Below this a sum of squares may have lost terms to underflow.
+        constexpr double SMALLEST_SAFE_SQUARE = 1e-280;
+    } // namespace
 
     double chebyshev_bound(const double variance, const double k) {
         if (!std::isfinite(variance) || variance < 0.0 || !std::isfinite(k) || k <= 0.0) {
@@ -20,13 +28,17 @@ namespace probforge::math {
             return std::numeric_limits<double>::quiet_NaN();
         }
 
-        return (p_B_given_A * p_A) / p_B;
+        // P(B|A) P(A) cannot exceed P(B); inputs that say otherwise have no posterior.
+        const double posterior = (p_B_given_A * p_A) / p_B;
+        if (posterior > 1.0 + PROBABILITY_SLACK) return std::numeric_limits<double>::quiet_NaN();
+        return std::min(posterior, 1.0);
     }
 
     double law_of_total_probability(const double* probs_B_given_A, const double* probs_A, size_t n) {
         if (!probs_B_given_A || !probs_A || n == 0) return std::numeric_limits<double>::quiet_NaN();
 
         double total = 0.0;
+        double partition = 0.0;
         for (size_t i = 0; i < n; ++i) {
             double pB_given_A = probs_B_given_A[i];
             double pA = probs_A[i];
@@ -35,8 +47,11 @@ namespace probforge::math {
                 return std::numeric_limits<double>::quiet_NaN();
             }
             total += pB_given_A * pA;
+            partition += pA;
         }
-        return total;
+        // Disjoint events cannot have more than probability 1 between them.
+        if (partition > 1.0 + PROBABILITY_SLACK) return std::numeric_limits<double>::quiet_NaN();
+        return std::min(total, 1.0);
     }
 
     double law_of_total_probability(const std::vector<double>& probs_B_given_A, const std::vector<double>& probs_A) {
@@ -82,6 +97,20 @@ namespace probforge::math {
             sum_sq += diff * diff;
         }
 
+        // Only squaring can leave the range of a double, so redo those cases scaled.
+        if (sum_sq < SMALLEST_SAFE_SQUARE || std::isinf(sum_sq)) {
+            double scale = 0.0;
+            for (size_t i = 0; i < x.size(); ++i) scale = std::max(scale, std::fabs(x[i] - y[i]));
+            if (scale == 0.0 || std::isinf(scale)) return scale;
+
+            sum_sq = 0.0;
+            for (size_t i = 0; i < x.size(); ++i) {
+                const double diff = (x[i] - y[i]) / scale;
+                sum_sq += diff * diff;
+            }
+            return scale * std::sqrt(sum_sq);
+        }
+
         return std::sqrt(sum_sq);
     }
 
@@ -106,22 +135,32 @@ namespace probforge::math {
             return std::numeric_limits<double>::quiet_NaN();
         }
 
-        double dot = 0.0;
-        double norm_x = 0.0;
-        double norm_y = 0.0;
-
+        double max_x = 0.0;
+        double max_y = 0.0;
         for (size_t i = 0; i < x.size(); ++i) {
             if (!std::isfinite(x[i]) || !std::isfinite(y[i])) {
                 return std::numeric_limits<double>::quiet_NaN();
             }
-            dot += x[i] * y[i];
-            norm_x += x[i] * x[i];
-            norm_y += y[i] * y[i];
+            max_x = std::max(max_x, std::fabs(x[i]));
+            max_y = std::max(max_y, std::fabs(y[i]));
         }
 
-        if (norm_x == 0.0 || norm_y == 0.0) return std::numeric_limits<double>::quiet_NaN();
+        if (max_x == 0.0 || max_y == 0.0) return std::numeric_limits<double>::quiet_NaN();
 
-        return dot / (std::sqrt(norm_x) * std::sqrt(norm_y));
+        // Only direction matters, so scaling each vector first keeps the squares in range.
+        double dot = 0.0;
+        double norm_x = 0.0;
+        double norm_y = 0.0;
+        for (size_t i = 0; i < x.size(); ++i) {
+            const double xv = x[i] / max_x;
+            const double yv = y[i] / max_y;
+            dot += xv * yv;
+            norm_x += xv * xv;
+            norm_y += yv * yv;
+        }
+
+        // Rounding can leave parallel vectors just past 1, which acos() turns into NaN.
+        return std::clamp(dot / (std::sqrt(norm_x) * std::sqrt(norm_y)), -1.0, 1.0);
     }
 
     double coefficient_of_variation(const double mean, const double stddev) {
@@ -149,8 +188,12 @@ namespace probforge::math {
 
         double result = 1.0;
         for (unsigned int i = 1; i <= k; ++i) {
-            result *= (n - (k - i));
-            result /= i;
+            const double factor = n - (k - i);
+            // Multiplying first keeps every step an exact integer; divide first only
+            // where that product would overflow before the result does.
+            const double product = result * factor;
+            result = std::isinf(product) ? result / i * factor : product / i;
+            if (std::isinf(result)) break;
         }
 
         return result;
@@ -190,13 +233,9 @@ namespace probforge::math {
     double log_gamma(const double x) { return std::lgamma(x); }
 
     double binomial(const unsigned int n, const double a, const double b) {
-        double result = 0.0;
-
-        for (unsigned int k = 0; k <= n; ++k) {
-            result += choose(n, k) * std::pow(a, n - k) * std::pow(b, k);
-        }
-
-        return result;
+        // The theorem's closed form. Summing the terms cost O(n^2), never finished for
+        // n = UINT_MAX, and gave inf * 0 = NaN once a coefficient overflowed.
+        return std::pow(a + b, static_cast<double>(n));
     }
 
     void sigmoid_cpu(const double* x_data, double* output, const size_t n) {

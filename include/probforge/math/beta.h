@@ -27,10 +27,9 @@ namespace probforge::math {
     /**
      * @brief P(X <= x), the regularized incomplete beta I_x(alpha, beta).
      *
-     * Modified-Lentz continued fraction (Numerical Recipes 6.4) with the
-     * reflection I_x(a,b) = 1 - I_(1-x)(b,a), which maps every input onto the
-     * side where the fraction converges quickly. Clamped to [0, 1], since the
-     * reflection subtracts nearby quantities in the upper tail.
+     * Continued fraction (DLMF 8.17.22, contracted) with the reflection
+     * I_x(a,b) = 1 - I_(1-x)(b,a), which maps every input onto the side where
+     * the fraction converges quickly.
      */
     double beta_cdf_scalar(double x, double alpha, double beta);
 

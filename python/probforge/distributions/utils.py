@@ -231,8 +231,8 @@ class Utils:
         Returns
         -------
         float
-            The posterior P(A|B), or nan if an argument is outside [0, 1] or
-            `p_B` is zero.
+            The posterior P(A|B), or nan if an argument is outside [0, 1],
+            `p_B` is zero, or `p_B` is less than P(B|A) P(A), which no events allow.
 
         Raises
         ------
@@ -241,9 +241,8 @@ class Utils:
 
         Notes
         -----
-        `p_B` is not derived from the other two, so it is the caller's job to keep
-        the three consistent; `law_of_total_probability` computes it from a
-        partition.
+        `p_B` is not derived from the other two; `law_of_total_probability`
+        computes it from a partition.
         """
         cls._validate_input(_input=p_B_given_A, input_name="p_B_given_A", input_type=Real)
         cls._validate_input(_input=p_A, input_name="p_A", input_type=Real)
@@ -269,7 +268,8 @@ class Utils:
         Returns
         -------
         float
-            The marginal P(B), or nan if any element is outside [0, 1].
+            The marginal P(B), or nan if any element is outside [0, 1] or `p_A`
+            sums to more than 1.
 
         Raises
         ------
@@ -283,8 +283,7 @@ class Utils:
         A scalar is accepted as the one-element partition P(B) = P(B|A) P(A), so
         the two arguments may both be scalars.
 
-        For the result to be a probability the `p_A` values should sum to 1; that
-        is not checked, since a partial partition is a legitimate thing to sum.
+        A partial partition, with `p_A` summing to less than 1, is accepted.
         """
         # Use _validate_input to allow Real or sequence
         p_A_valid = cls._validate_input(_input=p_A, input_name="p_A", input_type=Sequence)
@@ -691,7 +690,7 @@ class Utils:
         Returns
         -------
         float
-            log Gamma(x), or nan at the non-positive integers.
+            log |Gamma(x)|, or inf at the non-positive integers where Gamma has poles.
 
         Raises
         ------
@@ -710,7 +709,7 @@ class Utils:
     @classmethod
     def binomial(cls, n: int, a: SupportsFloat, b: SupportsFloat) -> float:
         """
-        Expand (a + b)^n by the binomial theorem.
+        Compute (a + b)^n, the sum of the binomial expansion.
 
             (a + b)^n = sum_k C(n, k) * a^(n-k) * b^k
 
@@ -726,7 +725,7 @@ class Utils:
         Returns
         -------
         float
-            The expanded sum, which equals ``(a + b)**n`` up to rounding.
+            The value of ``(a + b)**n``.
 
         Raises
         ------
@@ -735,9 +734,8 @@ class Utils:
 
         Notes
         -----
-        Evaluates the full expansion term by term rather than taking the power
-        directly, so it costs O(n^2) and overflows sooner than ``(a + b)**n``
-        would. Use it to inspect the expansion, not to compute the power.
+        Evaluated as the power, which the theorem says the terms add up to. Use
+        `choose` for the individual coefficients.
         """
         cls._validate_input(_input=n, input_name="n", input_type=int)
         cls._validate_input(_input=a, input_name="a", input_type=Real)

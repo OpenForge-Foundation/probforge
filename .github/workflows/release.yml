@@ -38,18 +38,12 @@ jobs:
     build:
         uses: ./.github/workflows/wheels.yml
 
-    publish:
-        name: publish to ${{ github.event_name == 'workflow_dispatch' && inputs.target || 'pypi' }}
+    # Kept apart from the publish job so that nothing installed here runs in a
+    # job able to mint a PyPI token.
+    validate:
+        name: validate the distributions
         needs: build
         runs-on: ubuntu-latest
-
-        # Gives the Trusted Publisher something to bind to, and a place to add
-        # required reviewers before anything reaches the real index.
-        environment: ${{ github.event_name == 'workflow_dispatch' && inputs.target || 'pypi' }}
-
-        permissions:
-            id-token: write   # required for Trusted Publishing
-            contents: read
 
         steps:
             -   name: Checkout repository
@@ -71,15 +65,17 @@ jobs:
                         exit 1
                     fi
 
-            # CMakeLists.txt is the single source of truth for the version
+            # CMakeLists.txt is the single source of truth for the version. A
+            # manual run aimed at the real index is checked too, so it only
+            # works from a matching tag and never from a branch.
             -   name: Check the tag matches the project version
-                if: github.event_name == 'push'
+                if: github.event_name == 'push' || inputs.target == 'pypi'
                 run: |
                     version=$(sed -n 's/.*project(probforge VERSION \([0-9][0-9.]*\).*/\1/p' CMakeLists.txt | head -1)
                     tag="${GITHUB_REF_NAME#v}"
                     echo "CMakeLists: $version    tag: $tag"
-                    if [ "$version" != "$tag" ]; then
-                        echo "::error::Tag $GITHUB_REF_NAME does not match the project() version $version in CMakeLists.txt."
+                    if [ "$GITHUB_REF_TYPE" != "tag" ] || [ "$version" != "$tag" ]; then
+                        echo "::error::$GITHUB_REF_TYPE $GITHUB_REF_NAME is not a tag matching the project() version $version in CMakeLists.txt."
                         exit 1
                     fi
 
@@ -109,12 +105,31 @@ jobs:
                     python -m pip install --upgrade pip twine
                     twine check dist/*
 
+    publish:
+        name: publish to ${{ github.event_name == 'workflow_dispatch' && inputs.target || 'pypi' }}
+        needs: validate
+        runs-on: ubuntu-latest
+
+        # Gives the Trusted Publisher something to bind to, and a place to add
+        # required reviewers before anything reaches the real index.
+        environment: ${{ github.event_name == 'workflow_dispatch' && inputs.target || 'pypi' }}
+
+        permissions:
+            id-token: write   # required for Trusted Publishing
+
+        steps:
+            -   name: Download the built artifacts
+                uses: actions/download-artifact@v7
+                with:
+                    path: dist
+                    merge-multiple: true
+
             -   name: Publish to TestPyPI
                 if: github.event_name == 'workflow_dispatch' && inputs.target == 'testpypi'
-                uses: pypa/gh-action-pypi-publish@v1.14.2
+                uses: pypa/gh-action-pypi-publish@dc37677b2e1c63e2034f94d8a5b11f265b73ba33 # v1.14.2
                 with:
                     repository-url: https://test.pypi.org/legacy/
 
             -   name: Publish to PyPI
                 if: github.event_name == 'push' || inputs.target == 'pypi'
-                uses: pypa/gh-action-pypi-publish@v1.14.2
+                uses: pypa/gh-action-pypi-publish@dc37677b2e1c63e2034f94d8a5b11f265b73ba33 # v1.14.2

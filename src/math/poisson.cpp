@@ -5,6 +5,7 @@
 #include <probforge/math/poisson.h>
 #include <probforge/math/rng.h>
 #include <random>
+#include "special.h"
 
 namespace probforge::math {
     double poisson_pmf_scalar(const double x, const double lambda) {
@@ -17,11 +18,7 @@ namespace probforge::math {
             return 0.0;
         }
 
-        // Log space: lambda^k / k! overflows both terms for modest k even where
-        // their ratio is an ordinary number.
-        const double log_p = x * std::log(lambda) - lambda - std::lgamma(x + 1.0);
-
-        return std::exp(log_p);
+        return std::exp(detail::log_poisson_kernel(x, lambda, std::log(lambda)));
     }
 
     double poisson_cdf_scalar(const double x, const double lambda) {
@@ -39,7 +36,7 @@ namespace probforge::math {
 
         // P(i) = P(i-1) * lambda / i, so the sum costs one exp. It starts from
         // P(0) = exp(-lambda), which underflows for large lambda and would collapse
-        // the whole sum; fall back to per-term log-space evaluation there.
+        // the whole sum; there the CDF is the incomplete gamma Q(k+1, lambda).
         constexpr double MAX_RECURRENCE_LAMBDA = 700.0;
 
         if (lambda <= MAX_RECURRENCE_LAMBDA) {
@@ -57,15 +54,7 @@ namespace probforge::math {
             return std::min(sum, 1.0);
         }
 
-        const double log_lambda = std::log(lambda);
-        double sum = 0.0;
-        for (double i = 0.0; i <= k; i += 1.0) {
-            const double term = std::exp(i * log_lambda - lambda - std::lgamma(i + 1.0));
-            const double next = sum + term;
-            if (i > lambda && next == sum) break;
-            sum = next;
-        }
-        return std::min(sum, 1.0);
+        return detail::incomplete_gamma(k + 1.0, lambda, true);
     }
 
     double poisson_mean(const double lambda) {
@@ -93,21 +82,30 @@ namespace probforge::math {
         if (!std::isfinite(t) || !std::isfinite(lambda) || lambda <= 0.0) {
             return std::numeric_limits<double>::quiet_NaN();
         }
-        return std::exp(lambda * (std::exp(t) - 1.0));
+        return std::exp(lambda * std::expm1(t));
     }
 
     double poisson_cgf_scalar(const double t, const double lambda) {
         if (!std::isfinite(t) || !std::isfinite(lambda) || lambda <= 0.0) {
             return std::numeric_limits<double>::quiet_NaN();
         }
-        return lambda * (std::exp(t) - 1.0);
+        return lambda * std::expm1(t);
     }
 
-    int poisson_sample(const double lambda) {
+    std::int64_t poisson_sample(const double lambda) {
         if (!std::isfinite(lambda) || lambda <= 0.0) {
             return -1; // signal invalid input
         }
-        std::poisson_distribution<int> dist(lambda);
+
+        // Past this the skew is 1e-6 of a standard deviation, so a rounded normal is
+        // indistinguishable, and the standard sampler starts losing precision.
+        constexpr double NORMAL_LIMIT = 1e12;
+        if (lambda >= NORMAL_LIMIT) {
+            const double draw = std::round(std::normal_distribution<double>(lambda, std::sqrt(lambda))(rng()));
+            return draw >= 9.2e18 ? std::numeric_limits<std::int64_t>::max() : static_cast<std::int64_t>(draw);
+        }
+
+        std::poisson_distribution<long long> dist(lambda);
         return dist(rng());
     }
 
@@ -132,7 +130,7 @@ namespace probforge::math {
                 output[i] = 0.0;
                 continue;
             }
-            output[i] = std::exp(x * log_lambda - lambda - std::lgamma(x + 1.0));
+            output[i] = std::exp(detail::log_poisson_kernel(x, lambda, log_lambda));
         }
     }
     void poisson_cdf_batch(const double* x_data, double* output, const size_t n, const double lambda,

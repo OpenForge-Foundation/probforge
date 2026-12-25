@@ -17,18 +17,17 @@
 
 namespace probforge::math {
     /**
-     * @brief log P(X = k), through lgamma so the coefficients cannot overflow.
+     * @brief log P(X = k), as a ratio of three binomial terms at p = n/N.
      *
-     * Accurate to 1.4e-12 relative, the floor for a log-space method: lgamma(1001)
-     * is about 5912, whose ULP is already 9.1e-13. Machine precision would need
-     * Loader, "Fast and Accurate Computation of Binomial Probabilities" (2000).
+     * Follows Loader, "Fast and Accurate Computation of Binomial Probabilities"
+     * (2000). Differencing lgamma values instead loses digits as N grows.
      */
     double hypergeometric_logpmf_scalar(int k, int population, int successes, int draws);
 
     /** @brief P(X = k). */
     double hypergeometric_pmf_scalar(int k, int population, int successes, int draws);
 
-    /** @brief P(X <= k), summed by PMF recurrence from the bottom of the support. */
+    /** @brief P(X <= k), summed by PMF recurrence outward from k into the nearer tail. */
     double hypergeometric_cdf_scalar(int k, int population, int successes, int draws);
 
     /** @brief E[X] = n K / N. */
@@ -52,8 +51,8 @@ namespace probforge::math {
      * @brief MGF, M(t) = sum_k e^(tk) P(X = k).
      *
      * There is no elementary closed form -- it is a Gaussian hypergeometric 2F1
-     * -- but the support is finite, so the defining sum is exact. Accumulated by
-     * log-sum-exp, which is why the CGF below stays finite where this overflows.
+     * -- but the support is finite, so the defining sum is exact. Factored around
+     * its largest term, so the CGF below stays finite where this overflows.
      */
     double hypergeometric_mgf_scalar(double t, int population, int successes, int draws);
 

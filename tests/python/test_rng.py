@@ -6,6 +6,8 @@ distributions deliberately: that pins down both the reproducibility guarantee
 and the order in which samplers consume the stream.
 """
 
+import os
+
 import pytest
 
 import probforge
@@ -121,3 +123,18 @@ def test_seed_is_exported_from_the_package_root():
 def teardown_module(module):
     """Leave the engine non-deterministic for any test module that follows."""
     probforge.seed_from_entropy()
+
+
+@pytest.mark.skipif(not hasattr(os, "fork"), reason="needs os.fork")
+@pytest.mark.filterwarnings("ignore:.*fork.*:DeprecationWarning")
+def test_forked_children_draw_different_samples():
+    """A child inherited its parent's engine, so every multiprocessing worker drew the same stream."""
+    probforge.seed(1)
+    read_end, write_end = os.pipe()
+    if os.fork() == 0:
+        try:
+            os.write(write_end, repr(Normal(0, 1).sample()).encode())
+        finally:
+            os._exit(0)  # never let the child carry on with the test run
+    os.wait()
+    assert os.read(read_end, 64).decode() != repr(Normal(0, 1).sample())

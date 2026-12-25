@@ -70,7 +70,7 @@ namespace probforge::math {
             return std::numeric_limits<double>::quiet_NaN();
         }
 
-        return std::log(lambda) - std::log(lambda - t);
+        return -std::log1p(-t / lambda);
     }
 
     double exponential_sample(const double lambda) {

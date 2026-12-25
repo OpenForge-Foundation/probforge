@@ -98,7 +98,7 @@ def beta_variance(alpha: typing.SupportsFloat | typing.SupportsIndex, beta: typi
     """
 def binomial(n: typing.SupportsInt | typing.SupportsIndex, a: typing.SupportsFloat | typing.SupportsIndex, b: typing.SupportsFloat | typing.SupportsIndex) -> float:
     """
-    Compute binomial probability term
+    Compute (a + b)^n, the sum of the binomial expansion
     """
 def binomial_cdf_scalar(x: typing.SupportsInt | typing.SupportsIndex, n: typing.SupportsInt | typing.SupportsIndex, p: typing.SupportsFloat | typing.SupportsIndex) -> float:
     """
@@ -186,7 +186,7 @@ def cosine_similarity(x: collections.abc.Sequence[typing.SupportsFloat | typing.
     """
 def cosine_similarity_cuda(x: typing.Annotated[numpy.typing.ArrayLike, numpy.float64], y: typing.Annotated[numpy.typing.ArrayLike, numpy.float64]) -> numpy.typing.NDArray[numpy.float64]:
     """
-    Batch compute manhattan distance using CUDA (GPU)
+    Batch compute cosine similarity using CUDA (GPU)
     """
 def covariance(mean_x: typing.SupportsFloat | typing.SupportsIndex, mean_y: typing.SupportsFloat | typing.SupportsIndex, E_xy: typing.SupportsFloat | typing.SupportsIndex) -> float:
     """
@@ -714,4 +714,4 @@ def z_score(x: typing.SupportsFloat | typing.SupportsIndex, mu: typing.SupportsF
     """
     Compute z-score for normal distribution
     """
-__version__: str = '0.1.0'
+__version__: str = '0.2.0'

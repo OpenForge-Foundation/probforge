@@ -17,7 +17,8 @@ namespace probforge::math {
             return 0.0;
         }
 
-        return p * std::pow(1.0 - p, k - 1);
+        // log1p rather than pow(1 - p, k - 1): rounding 1 - p costs digits that a large k multiplies.
+        return k == 1 ? p : p * std::exp((k - 1.0) * std::log1p(-p));
     }
 
     double geometric_cdf_scalar(const int k, const double p) {
@@ -60,14 +61,7 @@ namespace probforge::math {
             return std::numeric_limits<double>::quiet_NaN();
         }
 
-        const double et = std::exp(t);
-        const double denom = 1.0 - (1.0 - p) * et;
-
-        if (denom <= 0.0) {
-            return std::numeric_limits<double>::quiet_NaN();
-        }
-
-        return (p * et) / denom;
+        return std::exp(geometric_cgf_scalar(t, p));
     }
 
     double geometric_cgf_scalar(const double t, const double p) {
@@ -75,28 +69,24 @@ namespace probforge::math {
             return std::numeric_limits<double>::quiet_NaN();
         }
 
-        const double et = std::exp(t);
-        const double denom = 1.0 - (1.0 - p) * et;
+        // log(p e^t / (1 - (1-p)e^t)), rearranged so that nothing cancels for small t.
+        const double scaled = (1.0 - p) / p * std::expm1(t);
+        if (scaled >= 1.0) return std::numeric_limits<double>::quiet_NaN();
 
-        if (denom <= 0.0) {
-            return std::numeric_limits<double>::quiet_NaN();
-        }
-
-        return std::log(p) + t - std::log(denom);
+        return t - std::log1p(-scaled);
     }
 
-    int geometric_sample(const double p) {
+    std::int64_t geometric_sample(const double p) {
         if (!std::isfinite(p) || p <= 0.0 || p > 1.0) {
             return -1;
         }
 
-        // std::geometric_distribution is undefined at p == 1, which validation admits.
-        if (p == 1.0) return 1;
-
-        std::geometric_distribution<int> dist(p);
-
-        // The standard adaptor counts failures before the first success.
-        return dist(rng()) + 1;
+        // Inverse CDF, formed in double: std::geometric_distribution<int> wrapped to an
+        // unrelated number once the draw passed INT_MAX. Saturates at the int64 limit.
+        const double u = std::uniform_real_distribution<double>(0.0, 1.0)(rng());
+        const double failures = std::floor(std::log1p(-u) / std::log1p(-p));
+        if (failures >= 9.2e18) return std::numeric_limits<std::int64_t>::max();
+        return static_cast<std::int64_t>(failures) + 1;
     }
 
 } // namespace probforge::math

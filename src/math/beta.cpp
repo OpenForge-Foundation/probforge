@@ -1,10 +1,10 @@
 // Beta distribution. See include/probforge/math/beta.h.
 #include <cmath>
-#include <config.h>
 #include <limits>
 #include <probforge/math/beta.h>
 #include <probforge/math/rng.h>
 #include <random>
+#include "special.h"
 
 namespace probforge::math {
 
@@ -18,44 +18,24 @@ namespace probforge::math {
             return 0.0;
         }
 
-        // Log space: Gamma(alpha) and Gamma(beta) overflow past ~171. The
-        // unit-exponent cases match pow(0, 0) == 1 at the endpoints.
-        const double log_beta = std::lgamma(alpha) + std::lgamma(beta) - std::lgamma(alpha + beta);
-        const double log_x_term = (alpha == 1.0) ? 0.0 : (alpha - 1.0) * std::log(x);
-        const double log_1mx_term = (beta == 1.0) ? 0.0 : (beta - 1.0) * std::log1p(-x);
+        const double y = 1.0 - x;
+        if (alpha >= 1.0 && beta >= 1.0) {
+            return std::exp(detail::log_binomial_kernel(alpha - 1.0, beta - 1.0, x, y)) * (alpha + beta - 1.0);
+        }
 
-        return std::exp(log_x_term + log_1mx_term - log_beta);
+        // A shape below 1 puts a pole at its endpoint. Elsewhere, shift both shapes up
+        // by one, since the kernel needs non-negative exponents.
+        if (x == 0.0) return alpha < 1.0 ? std::numeric_limits<double>::infinity() : (alpha == 1.0 ? beta : 0.0);
+        if (y == 0.0) return beta < 1.0 ? std::numeric_limits<double>::infinity() : (beta == 1.0 ? alpha : 0.0);
+        return std::exp(detail::log_binomial_kernel(alpha, beta, x, y)) * (alpha / x) * (beta / y) / (alpha + beta);
     }
 
-    static double beta_continued_fraction(double a, double b, double x);
-
-    // I_x(a,b) = x^a (1-x)^b / (a B(a,b)) * CF(a,b,x). The fraction converges
-    // rapidly only below x = (a+1)/(a+b+2), so the reflection
-    // I_x(a,b) = 1 - I_(1-x)(b,a) maps every input onto that side. The leading
-    // factor is formed in log space: B(a,b) overflows and x^a underflows for
-    // large shapes even where their combination is ordinary.
     double beta_cdf_scalar(const double x, const double alpha, const double beta) {
         if (!std::isfinite(x) || !std::isfinite(alpha) || !std::isfinite(beta) || alpha <= 0.0 || beta <= 0.0) {
             return std::numeric_limits<double>::quiet_NaN();
         }
 
-        if (x <= 0.0) return 0.0;
-        if (x >= 1.0) return 1.0;
-
-        const double log_prefactor = std::lgamma(alpha + beta) - std::lgamma(alpha) - std::lgamma(beta) +
-                                     alpha * std::log(x) + beta * std::log1p(-x);
-        const double prefactor = std::exp(log_prefactor);
-
-        double result;
-        if (x < (alpha + 1.0) / (alpha + beta + 2.0)) {
-            result = prefactor * beta_continued_fraction(alpha, beta, x) / alpha;
-        } else {
-            result = 1.0 - prefactor * beta_continued_fraction(beta, alpha, 1.0 - x) / beta;
-        }
-
-        // The reflection subtracts nearby quantities in the upper tail, so the
-        // result can land a few ULP outside [0, 1].
-        return std::min(std::max(result, 0.0), 1.0);
+        return detail::incomplete_beta(alpha, beta, x, 1.0 - x, false);
     }
 
     // Unguarded, a negative shape returned a plausible number: beta_variance(-1, -2)
@@ -89,53 +69,17 @@ namespace probforge::math {
             return std::numeric_limits<double>::quiet_NaN();
         }
 
-        std::gamma_distribution<double> ga(alpha, 1.0);
-        std::gamma_distribution<double> gb(beta, 1.0);
-        double a = ga(rng());
-        double b = gb(rng());
-        return a / (a + b);
-    }
-
-    // Modified-Lentz continued fraction for the incomplete beta (Numerical
-    // Recipes 6.4); each iteration applies the even and odd coefficients. FPMIN
-    // guards the standard Lentz failure mode, a denominator landing on zero.
-    static double beta_continued_fraction(const double a, const double b, const double x) {
-        const double qab = a + b;
-        const double qap = a + 1.0;
-        const double qam = a - 1.0;
-
-        double c = 1.0;
-        double d = 1.0 - qab * x / qap;
-        if (std::fabs(d) < FPMIN) d = FPMIN;
-        d = 1.0 / d;
-        double h = d;
-
-        for (unsigned int m = 1; m <= MAX_ITER; ++m) {
-            const double m2 = 2.0 * m;
-
-            // Even step.
-            double numerator = m * (b - m) * x / ((qam + m2) * (a + m2));
-            d = 1.0 + numerator * d;
-            if (std::fabs(d) < FPMIN) d = FPMIN;
-            c = 1.0 + numerator / c;
-            if (std::fabs(c) < FPMIN) c = FPMIN;
-            d = 1.0 / d;
-            h *= d * c;
-
-            // Odd step.
-            numerator = -(a + m) * (qab + m) * x / ((a + m2) * (qap + m2));
-            d = 1.0 + numerator * d;
-            if (std::fabs(d) < FPMIN) d = FPMIN;
-            c = 1.0 + numerator / c;
-            if (std::fabs(c) < FPMIN) c = FPMIN;
-            d = 1.0 / d;
-            const double delta = d * c;
-            h *= delta;
-
-            if (std::fabs(delta - 1.0) < EPS) break;
-        }
-
-        return h;
+        // log of a Gamma(shape, 1) draw. Below shape 1 it is drawn as Gamma(shape + 1) U^(1/shape),
+        // because the direct draw underflows: for shape 0.001 about half of them are exactly 0, and
+        // two zeros made this return NaN.
+        const auto log_gamma_draw = [](const double shape) {
+            if (shape >= 1.0) return std::log(std::gamma_distribution<double>(shape, 1.0)(rng()));
+            const double boosted = std::log(std::gamma_distribution<double>(shape + 1.0, 1.0)(rng()));
+            return boosted + std::log1p(-std::uniform_real_distribution<double>(0.0, 1.0)(rng())) / shape;
+        };
+        const double log_a = log_gamma_draw(alpha);
+        const double log_b = log_gamma_draw(beta);
+        return 1.0 / (1.0 + std::exp(log_b - log_a));
     }
 
 } // namespace probforge::math

@@ -128,7 +128,7 @@ class Bernoulli:
         input_name : str
             Name of the input variable for error messages (`'k'` or `'t'`).
         step_size : float or None, optional
-            Stride for subsampling batch inputs. Must be a real number.
+            Offset added per element of a batch input. Must be an integer.
 
         Returns
         -------
@@ -172,14 +172,17 @@ class Bernoulli:
             validated = Bernoulli._validate_array(arr=cast(ArrayLike, _input), input_name=input_name)
 
             if input_name == "k":
-                if not np.issubdtype(validated.dtype, np.integer):
+                # The conversion above truncates, and the core takes 32-bit integers.
+                if not np.array_equal(validated, np.atleast_1d(np.asarray(_input))):
                     raise TypeError(f"{input_name} must be an integer or array-like of integers")
+                if validated.size and not -2**31 <= validated.min() <= validated.max() < 2**31:
+                    raise ValueError(f"{input_name} must fit in a 32-bit integer")
             elif input_name == "t":
                 if not np.issubdtype(validated.dtype, np.number):
                     raise TypeError(f"{input_name} must be a real number or array-like of real numbers")
 
-        if step_size is not None and not isinstance(step_size, Real):
-            raise TypeError("step_size must be a real number")
+        if step_size is not None and not isinstance(step_size, int):
+            raise TypeError("step_size must be an integer")
 
         return validated
 
@@ -255,7 +258,7 @@ class Bernoulli:
         k : int or Sequence[int]
             Value(s) at which to evaluate the PMF. Must be 0 or 1.
         step_size : int, optional
-            Stride used to subsample the sequence. Default is 0 (no subsampling).
+            Offset per element: x[i] is evaluated at x[i] + step_size * i. Default is 0.
 
         Returns
         -------
@@ -294,7 +297,7 @@ class Bernoulli:
         k : int or Sequence[int]
             Value(s) at which to evaluate the CDF. Must be 0 or 1.
         step_size : int, optional
-            Stride used to subsample the sequence. Default is 0 (no subsampling).
+            Offset per element: x[i] is evaluated at x[i] + step_size * i. Default is 0.
 
         Returns
         -------
@@ -407,7 +410,7 @@ class Bernoulli:
         t : float or Sequence[float]
             Point(s) at which to evaluate the MGF.
         step_size : int, optional
-            Stride used to subsample sequences. Default is 0 (no subsampling).
+            Offset per element: x[i] is evaluated at x[i] + step_size * i. Default is 0.
 
         Returns
         -------
@@ -439,7 +442,7 @@ class Bernoulli:
         t : float or Sequence[float]
             Point(s) at which to evaluate the CGF.
         step_size : int, optional
-            Stride used to subsample sequences. Default is 0 (no subsampling).
+            Offset per element: x[i] is evaluated at x[i] + step_size * i. Default is 0.
 
         Returns
         -------
@@ -623,8 +626,7 @@ class Bernoulli:
         k : Sequence[int]
             Sequence of integer values at which to evaluate the PMF.
         step_size : int, optional
-            Stride used to subsample the input sequence. A value of 0 disables
-            subsampling.
+            Offset per element: x[i] is evaluated at x[i] + step_size * i. Default is 0.
 
         Returns
         -------
@@ -663,8 +665,7 @@ class Bernoulli:
         k : Sequence[int]
             Sequence of integer values at which to evaluate the CDF.
         step_size : int, optional
-            Stride used to subsample the input sequence. A value of 0 disables
-            subsampling.
+            Offset per element: x[i] is evaluated at x[i] + step_size * i. Default is 0.
 
         Returns
         -------
@@ -702,8 +703,7 @@ class Bernoulli:
         t : Sequence[float]
             Sequence of real values at which to evaluate the MGF.
         step_size : int, optional
-            Stride used to subsample the input sequence. A value of 0 disables
-            subsampling.
+            Offset per element: x[i] is evaluated at x[i] + step_size * i. Default is 0.
 
         Returns
         -------
@@ -740,8 +740,7 @@ class Bernoulli:
         t : Sequence[float]
             Sequence of real values at which to evaluate the CGF.
         step_size : int, optional
-            Stride used to subsample the input sequence. A value of 0 disables
-            subsampling.
+            Offset per element: x[i] is evaluated at x[i] + step_size * i. Default is 0.
 
         Returns
         -------
@@ -782,8 +781,7 @@ class Bernoulli:
             k : Sequence[int]
                 Sequence of integer values at which to evaluate the PMF.
             step_size : int, optional
-                Stride used to subsample the input sequence. A value of 0 disables
-                subsampling.
+                Offset per element: x[i] is evaluated at x[i] + step_size * i. Default is 0.
 
             Returns
             -------
@@ -820,8 +818,7 @@ class Bernoulli:
             k : Sequence[int]
                 Sequence of integer values at which to evaluate the CDF.
             step_size : int, optional
-                Stride used to subsample the input sequence. A value of 0 disables
-                subsampling.
+                Offset per element: x[i] is evaluated at x[i] + step_size * i. Default is 0.
 
             Returns
             -------
@@ -853,8 +850,7 @@ class Bernoulli:
             t : Sequence[float]
                 Sequence of real values at which to evaluate the MGF.
             step_size : int, optional
-                Stride used to subsample the input sequence. A value of 0 disables
-                subsampling.
+                Offset per element: x[i] is evaluated at x[i] + step_size * i. Default is 0.
 
             Returns
             -------
@@ -886,8 +882,7 @@ class Bernoulli:
             t : Sequence[float]
                 Sequence of real values at which to evaluate the CGF.
             step_size : int, optional
-                Stride used to subsample the input sequence. A value of 0 disables
-                subsampling.
+                Offset per element: x[i] is evaluated at x[i] + step_size * i. Default is 0.
 
             Returns
             -------
@@ -918,7 +913,7 @@ class Bernoulli:
             p : float
                 Probability of success on each trial, in [0, 1].
             step_size : int, optional
-                Stride used to subsample the sequence. Default is 0 (no subsampling).
+                Offset per element: x[i] is evaluated at x[i] + step_size * i. Default is 0.
 
             Returns
             -------
@@ -957,7 +952,7 @@ class Bernoulli:
             p : float
                 Probability of success on each trial, in [0, 1].
             step_size : int, optional
-                Stride used to subsample the sequence. Default is 0 (no subsampling).
+                Offset per element: x[i] is evaluated at x[i] + step_size * i. Default is 0.
 
             Returns
             -------
@@ -996,7 +991,7 @@ class Bernoulli:
             p : float
                 Probability of success on each trial, in [0, 1].
             step_size : int, optional
-                Stride used to subsample the sequence. Default is 0 (no subsampling).
+                Offset per element: x[i] is evaluated at x[i] + step_size * i. Default is 0.
 
             Returns
             -------
@@ -1035,7 +1030,7 @@ class Bernoulli:
             p : float
                 Probability of success on each trial, in [0, 1].
             step_size : int, optional
-                Stride used to subsample the sequence. Default is 0 (no subsampling).
+                Offset per element: x[i] is evaluated at x[i] + step_size * i. Default is 0.
 
             Returns
             -------

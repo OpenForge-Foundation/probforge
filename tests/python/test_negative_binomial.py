@@ -55,7 +55,7 @@ def test_init_rejects_non_positive_r(r):
 
 @pytest.mark.parametrize("p", [-0.1, 1.1, 2.0])
 def test_init_rejects_out_of_range_p(p):
-    with pytest.raises(ValueError, match=r"p must be in \[0, 1\]"):
+    with pytest.raises(ValueError, match=r"p must be in \(0, 1\]"):
         NegativeBinomial(r=3, p=p)
 
 
@@ -83,7 +83,7 @@ def test_property_setters_update_and_validate():
     assert dist.p == 0.7
     with pytest.raises(ValueError, match="r must be positive"):
         dist.r = 0
-    with pytest.raises(ValueError, match=r"p must be in \[0, 1\]"):
+    with pytest.raises(ValueError, match=r"p must be in \(0, 1\]"):
         dist.p = 1.5
 
 
@@ -288,7 +288,7 @@ def test_classmethods_reject_non_positive_r(method_name, args):
     ("_sample", (3, 1.7)),
 ])
 def test_classmethods_reject_out_of_range_p(method_name, args):
-    with pytest.raises(ValueError, match=r"p must be in \[0, 1\]"):
+    with pytest.raises(ValueError, match=r"p must be in \(0, 1\]"):
         getattr(NegativeBinomial, method_name)(*args)
 
 
@@ -365,3 +365,22 @@ def test_certain_success_is_accepted_everywhere():
     assert dist.mgf_scalar(0.5) == pytest.approx(1.0, rel=1e-15)
     assert dist.cgf_scalar(0.5) == pytest.approx(0.0, abs=1e-15)
     assert dist.sample() == 0
+
+
+def test_rejects_zero_p():
+    """With p = 0 the r-th success never comes; this was accepted and every method returned NaN."""
+    with pytest.raises(ValueError, match=r"p must be in \(0, 1\]"):
+        NegativeBinomial(r=5, p=0.0)
+
+
+def test_cdf_returns_promptly_for_a_huge_mean():
+    """Summing two billion terms held the GIL for minutes. Wanted value: I_p(r, k + 1)."""
+    assert NegativeBinomial(10 ** 6, 5e-4).cdf_scalar(2 * 10 ** 9) == pytest.approx(0.6915945669, rel=1e-9, abs=0.0)
+
+
+def test_sample_returns_promptly_and_does_not_wrap():
+    """Counts beyond 2**31 wrapped negative, and drawing them one trial at a time never finished."""
+    r, p = 10 ** 6, 1e-9
+    draw = NegativeBinomial(r, p).sample()
+    mean, sd = r * (1 - p) / p, math.sqrt(r * (1 - p)) / p
+    assert abs(draw - mean) < 8 * sd

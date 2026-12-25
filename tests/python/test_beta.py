@@ -340,3 +340,24 @@ def test_constructor_rejects_invalid_shapes():
     """The class refuses what the core would answer with NaN."""
     with pytest.raises(ValueError):
         Beta(-1.0, -2.0)
+
+
+def test_cdf_holds_for_very_large_shapes():
+    """A symmetric Beta has half its mass below 1/2; the truncated fraction gave 0.4375 here."""
+    assert Beta(1e9, 1e9).cdf_scalar(0.5) == pytest.approx(0.5, rel=1e-10, abs=0.0)
+
+
+def test_sample_never_returns_nan_for_small_shapes():
+    """Both Gamma draws can underflow to 0, and 0/0 made 23% of these samples NaN."""
+    draws = [Beta(0.001, 0.001).sample() for _ in range(2000)]
+    assert all(0.0 <= d <= 1.0 for d in draws)
+    assert sum(draws) / len(draws) == pytest.approx(0.5, abs=0.07)
+
+
+@pytest.mark.parametrize("x, a, b, want", [
+    (0.999997, 875510.0, 0.661133, 0.0347351576290478),
+    (0.6566287272758333, 0.3140530501041387, 2.1911565755221486e-08, 7.779516548806e-08),
+])
+def test_cdf_keeps_its_digits_for_lopsided_shapes(x, a, b, want):
+    """Both cancel in a naive continued fraction. Wanted values: the series of DLMF 8.17.8 in 45 digits."""
+    assert Beta(a, b).cdf_scalar(x) == pytest.approx(want, rel=0.0, abs=1e-14)

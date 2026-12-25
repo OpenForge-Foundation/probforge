@@ -8,6 +8,7 @@
 #include "probforge/cuda/executor.cuh"
 #include "probforge/cuda/uniform.cuh"
 #include "probforge/math/constants.h"
+#include "uniform_device.cuh"
 
 namespace probforge::cuda::uniform {
     // CUDA kernel
@@ -19,17 +20,12 @@ namespace probforge::cuda::uniform {
         if (idx < n) {
             double t_val = t[idx] + stepSize * global_idx;
 
-            if (!isfinite(t_val) || !isfinite(a) || !isfinite(b) || a >= b) {
+            if (!isfinite(t_val) || !isfinite(b - a) || a >= b) {
                 output[idx] = nan("");
                 return;
             }
 
-            if (t_val == 0.0) {
-                output[idx] = 1.0;
-                return;
-            }
-
-            output[idx] = (exp(b * t_val) - exp(a * t_val)) / (t_val * (b - a));
+            output[idx] = exp(cgf(t_val, a, b));
         }
     }
 

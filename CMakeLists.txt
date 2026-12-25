@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.20)
-project(probforge VERSION 0.1.0 LANGUAGES CXX)
+project(probforge VERSION 0.2.0 LANGUAGES CXX)
 
 set(CMAKE_CXX_STANDARD 20)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
@@ -103,12 +103,14 @@ add_library(probforge_core STATIC
         src/api/discrete_uniform.cpp
         src/api/uniform.cpp
         src/api/geometric.cpp
+        src/api/hypergeometric.cpp
         src/api/negative_binomial.cpp
         src/api/gamma.cpp
         src/api/beta.cpp
         src/api/chi_square.cpp
         src/api/utils.cpp
 
+        src/math/special.cpp
         src/math/rng.cpp
         src/math/normal.cpp
         src/math/exponential.cpp

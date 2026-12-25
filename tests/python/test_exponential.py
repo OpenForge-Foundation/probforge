@@ -327,3 +327,8 @@ def test_cdf_is_accurate_across_the_expm1_crossover(x):
     expected = -math.expm1(-2.0 * x)
     assert core.exponential_cdf_scalar(x, 2.0) == pytest.approx(expected, rel=1e-14)
     assert core.exponential_cdf_cpu(np.array([x]), 2.0, 0.0)[0] == pytest.approx(expected, rel=1e-14)
+
+
+def test_cgf_keeps_its_digits_for_small_t():
+    """log(rate / (rate - t)) lost its digits near 0; K(t) is t / rate to first order."""
+    assert Exponential(2.0).cgf(-1e-14) == pytest.approx(-5e-15, rel=1e-12, abs=0.0)

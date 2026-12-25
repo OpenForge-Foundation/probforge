@@ -28,8 +28,8 @@ except ImportError:  # pragma: no cover - exercised only in uninstalled checkout
 # Closed-form algebra (means, variances, MGFs) is accurate to machine epsilon.
 EXACT = {"rel": 1e-12, "abs": 1e-15}
 
-# Iterative routines (regularized incomplete gamma/beta) converge to EPS=1e-12
-# as configured in include/probforge/config.h; leave headroom above that.
+# Iterative routines (regularized incomplete gamma/beta), and the lgamma-based
+# references below, which lose a few digits of their own.
 ITERATIVE = {"rel": 1e-10, "abs": 1e-12}
 
 
@@ -41,115 +41,52 @@ def regularized_lower_gamma(a: float, x: float) -> float:
     """
     P(a, x), the regularized lower incomplete gamma function.
 
-    Reference implementation using the standard series expansion for x < a+1
-    and the Lentz continued fraction for x >= a+1 (Numerical Recipes 6.2).
-    Used to validate the backend's Gamma and Chi-square CDFs.
+        P(a, x) = x^a e^-x / Gamma(a+1) * sum_j x^j / ((a+1)...(a+j))
+
+    Every term is positive, so this one series (DLMF 8.11.4) is a safe reference
+    for all x, unlike the backend, which switches to a continued fraction.
     """
     if a <= 0.0 or x < 0.0:
         raise ValueError("a must be positive and x non-negative")
     if x == 0.0:
         return 0.0
 
-    gln = math.lgamma(a)
-
-    if x < a + 1.0:
-        # Series representation
-        ap = a
-        total = 1.0 / a
-        delta = total
-        for _ in range(1000):
-            ap += 1.0
-            delta *= x / ap
-            total += delta
-            if abs(delta) < abs(total) * 1e-16:
-                break
-        return total * math.exp(-x + a * math.log(x) - gln)
-
-    # Continued fraction representation (modified Lentz)
-    tiny = 1e-300
-    b = x + 1.0 - a
-    c = 1.0 / tiny
-    d = 1.0 / b
-    h = d
-    for i in range(1, 1000):
-        an = -i * (i - a)
-        b += 2.0
-        d = an * d + b
-        if abs(d) < tiny:
-            d = tiny
-        c = b + an / c
-        if abs(c) < tiny:
-            c = tiny
-        d = 1.0 / d
-        delta = d * c
-        h *= delta
-        if abs(delta - 1.0) < 1e-16:
-            break
-    return 1.0 - math.exp(-x + a * math.log(x) - gln) * h
+    term = total = 1.0
+    j = 0
+    while term > total * 1e-17:
+        j += 1
+        term *= x / (a + j)
+        total += term
+    return total * math.exp(a * math.log(x) - x - math.lgamma(a + 1.0))
 
 
 def regularized_incomplete_beta(a: float, b: float, x: float) -> float:
     """
     I_x(a, b), the regularized incomplete beta function.
 
-    Reference implementation using the continued fraction of Numerical Recipes
-    6.4 with the standard symmetry transformation. Used to validate the
-    backend's Beta CDF.
+        I_x(a, b) = x^a (1-x)^b / (a B(a, b)) * sum_j ((a+b)...(a+b+j-1) / ((a+1)...(a+j))) x^j
+
+    The hypergeometric series of DLMF 8.17.8, whose terms are all positive. The
+    backend uses a continued fraction instead, so the two share no steps.
     """
     if x <= 0.0:
         return 0.0
     if x >= 1.0:
         return 1.0
-
-    front = math.exp(
-        math.lgamma(a + b)
-        - math.lgamma(a)
-        - math.lgamma(b)
-        + a * math.log(x)
-        + b * math.log(1.0 - x)
-    )
-
-    # Strict comparison: at exactly the swap boundary with a == b, a non-strict
-    # test would swap to the identical point and recurse forever.
-    if x > (a + 1.0) / (a + b + 2.0):
+    if x > 0.5:  # the series needs about 1/(1-x) terms, so reflect
         return 1.0 - regularized_incomplete_beta(b, a, 1.0 - x)
 
-    tiny = 1e-300
-    c = 1.0
-    d = 1.0 - (a + b) * x / (a + 1.0)
-    if abs(d) < tiny:
-        d = tiny
-    d = 1.0 / d
-    h = d
-
-    for m in range(1, 1000):
-        m2 = 2 * m
-
-        numerator = m * (b - m) * x / ((a + m2 - 1.0) * (a + m2))
-        d = 1.0 + numerator * d
-        if abs(d) < tiny:
-            d = tiny
-        c = 1.0 + numerator / c
-        if abs(c) < tiny:
-            c = tiny
-        d = 1.0 / d
-        h *= d * c
-
-        numerator = -(a + m) * (a + b + m) * x / ((a + m2) * (a + m2 + 1.0))
-        d = 1.0 + numerator * d
-        if abs(d) < tiny:
-            d = tiny
-        c = 1.0 + numerator / c
-        if abs(c) < tiny:
-            c = tiny
-        d = 1.0 / d
-        delta = d * c
-        h *= delta
-
-        if abs(delta - 1.0) < 1e-15:
-            break
-
-    return front * h / a
+    term = total = 1.0
+    j = 0
+    while term > total * 1e-17:
+        term *= (a + b + j) / (a + 1.0 + j) * x
+        total += term
+        j += 1
+    log_front = (
+        math.lgamma(a + b) - math.lgamma(a + 1.0) - math.lgamma(b)
+        + a * math.log(x) + b * math.log1p(-x)
+    )
+    return total * math.exp(log_front)
 
 
 def pytest_configure(config):

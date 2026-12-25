@@ -17,14 +17,14 @@ namespace probforge::cuda::poisson {
         int global_idx = idx + offset;
 
         if (idx < n) {
-            double t_val = t[idx] + stepSize * global_idx;
+            double t_val = t[idx] + static_cast<double>(stepSize) * global_idx;
 
             if (!isfinite(t_val) || !isfinite(lambda) || lambda <= 0.0) {
                 output[idx] = nan("");
                 return;
             }
 
-            output[idx] = lambda * (exp(t_val) - 1.0);
+            output[idx] = lambda * expm1(t_val);
         }
     }
 

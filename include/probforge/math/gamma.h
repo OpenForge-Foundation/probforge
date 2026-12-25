@@ -27,9 +27,8 @@ namespace probforge::math {
     /**
      * @brief P(X <= x), the regularized lower incomplete gamma P(alpha, x/theta).
      *
-     * Dispatches between the power series (fast below x = alpha+1) and the
-     * modified-Lentz continued fraction (fast above it), per Numerical Recipes
-     * 6.2. Both are evaluated in log space.
+     * Power series below x/theta = alpha + 1 (DLMF 8.11.4), continued fraction
+     * above it (DLMF 8.9.2), and Temme's asymptotic form once alpha >= 1e8.
      */
     double gamma_cdf_scalar(double x, double alpha, double theta);
 
