@@ -1,5 +1,5 @@
-// Defines the _fastdist extension module and registers every binding group
-#include <fastdist/version.h>
+// Defines the _probforge extension module and registers every binding group
+#include <probforge/version.h>
 #include <pybind11/pybind11.h>
 #include <pybind11/stl.h>
 
@@ -14,6 +14,7 @@ void bind_binomial(py::module_ &m);
 void bind_discrete_uniform(py::module_ &m);
 void bind_uniform(py::module_ &m);
 void bind_geometric(py::module_ &m);
+void bind_hypergeometric(py::module_ &m);
 void bind_negative_binomial(py::module_ &m);
 void bind_gamma(py::module_ &m);
 void bind_beta(py::module_ &m);
@@ -23,7 +24,7 @@ void bind_rng(py::module_ &m);
 
 
 // Pybind Module
-PYBIND11_MODULE(_fastdist, m) {
+PYBIND11_MODULE(_probforge, m) {
     bind_bernoulli(m);
     bind_normal(m);
     bind_poisson(m);
@@ -32,6 +33,7 @@ PYBIND11_MODULE(_fastdist, m) {
     bind_discrete_uniform(m);
     bind_uniform(m);
     bind_geometric(m);
+    bind_hypergeometric(m);
     bind_negative_binomial(m);
     bind_gamma(m);
     bind_beta(m);
@@ -39,5 +41,5 @@ PYBIND11_MODULE(_fastdist, m) {
     bind_utils(m);
     bind_rng(m);
 
-    m.attr("__version__") = FASTDIST_VERSION_STRING;
+    m.attr("__version__") = PROBFORGE_VERSION_STRING;
 }

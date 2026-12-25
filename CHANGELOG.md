@@ -20,14 +20,14 @@ call in `CMakeLists.txt`.
   fraction. Separately, the series stopped at 100 iterations and silently truncated for large shapes (off
   by 0.16 at alpha = 10000); the ceiling is now 1000.
 - `beta_pdf_scalar`, `gamma_pdf_scalar` and `chi_square_pdf_scalar` returned `nan` or `inf` once a shape
-  parameter passed ~171 (k above ~342 for chi-square), because the normalising constants overflowed
+  parameter passed ~171 (k above ~342 for chi-square), because the normalizing constants overflowed
   `std::tgamma`. All three are now evaluated in log space.
 - `negative_binomial_pmf_scalar` returned `inf` at k = 170 and `nan` beyond it, taking the CDF with it, for
   the same reason. It is now evaluated in log space.
 - `binomial_cdf_scalar`, `poisson_cdf_scalar` and `negative_binomial_cdf_scalar` could exceed `1.0`
   through accumulated rounding, which also made the binomial CDF non-monotonic. All three now clamp to
   `1.0`.
-- `beta_sample` did not validate its parameters, and `std::gamma_distribution` has undefined behaviour for
+- `beta_sample` did not validate its parameters, and `std::gamma_distribution` has undefined behavior for
   a non-positive shape. It now returns `nan` for invalid input, like every other continuous sampler.
 - Python setters: `Beta.beta` and `Binomial.p` raised `TypeError` for every value, valid or not;
   `DiscreteUniform.b` recursed until `RecursionError`; `DiscreteUniform.a` changed the attribute's type to
@@ -38,6 +38,36 @@ call in `CMakeLists.txt`.
 - An `ImportError` raised while loading a distribution module, such as a missing numpy, was reported as a
   missing C++ core. The original exception is now chained, and the message says how to build the
   extension.
+- `poisson_cdf_scalar` returned `exp(-lambda)` instead of `1.0` for any x at or above 2^31 — 0.0067
+  against a true 1.0 at x = 3e9, lambda = 5. The summation limit was converted to `int`, which is
+  undefined for a double that large and wrapped to `INT_MIN`, skipping the loop. The limit is now a
+  double.
+- `discrete_uniform_*` formed the support size as `b - a + 1` in `int`, which wraps for any range wider
+  than `INT_MAX`. Over the full `int` range the PMF was `inf` and the variance was *negative*
+  (-0.083 against a true 1.54e18). The subtraction is now widened first.
+- `beta_mean`, `beta_variance` and `beta_stddev` validated nothing at all, so invalid shapes produced
+  plausible-looking numbers instead of `nan`: `beta_variance(-1, -2)` returned -0.111, a negative
+  variance. They now validate like every other entry point.
+- `gamma_cgf_scalar` and `negative_binomial_cgf_scalar` were computed as `log(MGF)`. The MGF raises its
+  base to a large power and overflows to infinity, so both returned `nan` for cumulants that are
+  ordinary numbers — `gamma_cgf(0.99, alpha=1000)` should be 4605. Both now use the closed form.
+- `geometric_cdf_scalar` used `1 - (1-p)^k`, which cancels catastrophically for small p: at p = 1e-15
+  three of the four significant digits were wrong. It now uses `-expm1(k * log1p(-p))`.
+- `uniform_mgf_scalar` and `discrete_uniform_mgf_scalar` subtracted exponentials that are both near 1
+  for small t, losing up to twelve digits at t = 1e-13. Both now use `expm1`, and the discrete form no
+  longer raises `e^t` to the n-th power, which squared its rounding error.
+- `binomial_cdf_scalar`, `poisson_cdf_scalar` and `negative_binomial_cdf_scalar` summed PMF terms all
+  the way to their argument with no early exit. `poisson_cdf(2e9, 5)` took 1.8 seconds to return a
+  number it had after six terms. They now stop once a term past the mode no longer moves the total.
+- `factorial` and `permutation` kept multiplying after the product reached infinity, so an absurd
+  argument burned milliseconds to no purpose. 171! is the first factorial a double cannot hold.
+- `negative_binomial_*` accepted p = 1 in `mean` and `variance` but rejected it in the PMF, CDF and
+  MGF. At p = 1 the failure count is 0 with certainty, which is what SciPy reports, so the whole
+  distribution now accepts it.
+- `z_score` divided unchecked, so a zero sigma returned infinity and a negative sigma silently flipped
+  the sign of the score. It now validates like the rest of the normal distribution.
+- `geometric_sample` and `negative_binomial_sample` passed p = 1 to standard library distributions
+  that are only defined for p < 1, which is undefined behavior. Both now return the certain value.
 - The C++ RNG tests failed in about 7.7% of runs because their tolerances sat near 2σ of the estimator's
   own noise (#2).
 - The CUDA backend did not compile on Windows. `nvcc` 12.x's front end crashes on MSVC's C++20
@@ -54,17 +84,31 @@ call in `CMakeLists.txt`.
 - `setup.py` no longer hardcodes the `Visual Studio 17 2022` CMake generator. CMake selects the newest
   Visual Studio present, so builds work on machines with a different version installed. Set
   `CMAKE_GENERATOR` to pin one.
+- `Bernoulli.mgf` and `Bernoulli.cgf` truncated array inputs to integers, so t = 0.9 was evaluated as
+  t = 0 on both the CPU and GPU paths. Scalar inputs were unaffected.
+- Calling the same CUDA function from several threads could crash the process, because one call could free
+  the device buffers another was still using. Each function's buffers are now guarded by a lock.
+- A pending CUDA error reset the whole device and then carried on using the freed buffers. It now raises
+  `RuntimeError`.
 
 ### Added
 
-- `fastdist.seed(value)` and `fastdist.seed_from_entropy()`, with C++ equivalents `seed_rng` and
-  `seed_rng_from_entropy` in `fastdist/math/rng.h`. Every sampler now draws from one shared thread-local
+- `Hypergeometric`, counting successes in a draw made without replacement. It is the exact null
+  distribution behind Fisher's exact test and behind enrichment tests, and the only discrete
+  distribution here that does not assume independent trials. Parameters are named `population`,
+  `successes` and `draws` rather than following SciPy's `hypergeom(M, n, N)`, whose ordering is easy
+  to transpose silently. Provides `logpmf_scalar`, `pmf_scalar`, `cdf_scalar`, `support`, `mean`,
+  `variance`, `stddev`, `mgf_scalar`, `cgf_scalar` and `sample`. The MGF has no elementary closed
+  form, so it is accumulated over the finite support by log-sum-exp, which keeps the CGF finite where
+  the MGF overflows. CPU only; there is no CUDA path for it yet.
+- `probforge.seed(value)` and `probforge.seed_from_entropy()`, with C++ equivalents `seed_rng` and
+  `seed_rng_from_entropy` in `probforge/math/rng.h`. Every sampler now draws from one shared thread-local
   Mersenne Twister, seeded through `std::seed_seq`, and any signed 64-bit value is accepted. A seed
   reproduces a run on one platform and toolchain, and applies to the calling thread only.
 - A benchmark suite under `benchmarks/`, and `BENCHMARKS.md` as a performance log generated from its
   recorded results. It compares against SciPy, checks numerical agreement before timing, flags regressions
   against the run's measured noise, and times the CUDA paths when they are built.
-- Type stubs for the compiled extension (`_fastdist.pyi`), with a CI check that keeps them in step with the
+- Type stubs for the compiled extension (`_probforge.pyi`), with a CI check that keeps them in step with the
   bindings.
 - A PyPI release workflow using Trusted Publishing, with a TestPyPI dry-run option.
 - Cross-platform wheel building in CI via `cibuildwheel` — Linux x86_64, Windows AMD64, and macOS
@@ -74,11 +118,20 @@ call in `CMakeLists.txt`.
 - `MANIFEST.in`, so the source distribution actually contains the C++ sources, headers and `CMakeLists.txt`
   it needs to build. Previously the sdist shipped Python files only and could not be built from.
 - CTest integration: `enable_testing()` plus one test entry per C++ test file, so failures are isolated and
-  `ctest -R <name>` works. `fastdist_tests` accepts test names as arguments.
+  `ctest -R <name>` works. `probforge_tests` accepts test names as arguments.
 - `py.typed`, so type checkers honour the package's annotations.
 - `CONTRIBUTING.md`, `CHANGELOG.md` and `SECURITY.md`.
 
 ### Changed
+
+- **Renamed from `fastdist` to `probforge`.** The old name belongs to an unrelated project on PyPI, so
+  this one could not be published under it. The rename is total: the Python package, the `_probforge`
+  extension module, the `probforge::math` C++ namespace, the `include/probforge/` header tree, the
+  `PROBFORGE_*` macros and CMake targets. The project now lives under the OpenForge Foundation at
+  https://github.com/OpenForge-Foundation/probforge.
+
+  There is no compatibility shim: `import fastdist` will not work. Since nothing was ever published
+  under the old name, no installed version can break -- update imports to `import probforge`.
 
 - **Performance.** The Poisson, binomial and negative binomial CDFs sum their terms by recurrence instead
   of re-deriving each one, and the batch paths hoist parameter validation and loop-invariant terms out of
@@ -95,8 +148,12 @@ call in `CMakeLists.txt`.
   error, and CI no longer retries failed C++ tests.
 - `requirements.txt` is now `requirements-dev.txt`. Runtime dependencies are declared only in the package
   metadata.
+- CUDA transfers go through reusable pinned host memory, and the threads per block are chosen for each
+  kernel instead of being fixed at 256.
+- CUDA builds target the installed GPU by default on CMake 3.24+. Pass `-DCMAKE_CUDA_ARCHITECTURES=<arch>`
+  to build for other hardware.
 - Package metadata moved from `setup.py` into `pyproject.toml`.
-- `NDEBUG` is undefined for the `fastdist_tests` target, so its `assert()`-based checks stay live in Release
+- `NDEBUG` is undefined for the `probforge_tests` target, so its `assert()`-based checks stay live in Release
   builds. They were previously compiled away, meaning the suite reported success without testing anything.
 - Repository layout: bindings moved from `python/bindings` to `src/bindings`; tests split into `tests/cpp`
   and `tests/python`; the showcase notebook moved to `examples/`.
@@ -107,8 +164,6 @@ call in `CMakeLists.txt`.
 
 ### Known issues
 
-- The name `fastdist` belongs to an unrelated project on PyPI, so this package cannot be published under
-  it. The release workflow refuses to upload until the distribution is renamed.
 - Sampling draws one variate per call, which makes bulk generation 30–100x slower than numpy. There is no
   batch sampling entry point yet.
 - The gamma CDF's iteration ceiling covers shape parameters up to roughly 20000. Beyond that the result
@@ -138,5 +193,5 @@ Initial pre-release, establishing the core architecture, API surface and build s
 - **Python bindings** — pybind11 resolved from the build environment.
 - **Testing and CI** — unit tests covering core functionality, with GitHub Actions pipelines.
 
-[Unreleased]: https://github.com/ghosteau/fastdist/compare/v0.1.0...HEAD
-[0.1.0]: https://github.com/ghosteau/fastdist/releases/tag/v0.1.0
+[Unreleased]: https://github.com/OpenForge-Foundation/probforge/compare/v0.1.0...HEAD
+[0.1.0]: https://github.com/OpenForge-Foundation/probforge/releases/tag/v0.1.0

@@ -2,8 +2,16 @@
 #
 # Runtime dependencies are declared in setup.py (install_requires and
 # extras_require)
+#
+# pybind11 and pybind11-stubgen are pinned because they decide the contents of
+# the committed python/probforge/_probforge.pyi, which stub.yml regenerates and
+# diffs. Leaving them floating means an upstream release fails that job on a
+# branch that changed nothing: 3.1.0 widened the hints across 156 signatures.
+# Bump these deliberately, and commit the regenerated stub in the same change.
+# Not every bump moves it, though: stubgen 2.5.5 -> 3.0.0 was a major version
+# that produced a byte-identical stub.
 
-pybind11
+pybind11==3.1.0
 setuptools
 build
 wheel
@@ -13,7 +21,7 @@ numpy
 nvidia-ml-py
 twine
 mypy
-pybind11-stubgen
+pybind11-stubgen==3.0.0
 matplotlib
 jupyter
 nbformat

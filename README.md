@@ -1,26 +1,26 @@
-# fastdist
+# probforge
 
 High-performance probability distributions and statistical functions for Python, backed by a C++ core with
 optional CUDA acceleration.
 
-[![Build Wheels](https://github.com/ghosteau/fastdist/actions/workflows/wheels.yml/badge.svg)](https://github.com/ghosteau/fastdist/actions/workflows/wheels.yml)
-[![Python Distro Check](https://github.com/ghosteau/fastdist/actions/workflows/python-distro.yml/badge.svg)](https://github.com/ghosteau/fastdist/actions/workflows/python-distro.yml)
-[![License](https://img.shields.io/badge/license-Apache--2.0-blue.svg)](https://github.com/ghosteau/fastdist/blob/main/LICENSE)
+[![Build Wheels](https://github.com/OpenForge-Foundation/probforge/actions/workflows/wheels.yml/badge.svg)](https://github.com/OpenForge-Foundation/probforge/actions/workflows/wheels.yml)
+[![Python Distro Check](https://github.com/OpenForge-Foundation/probforge/actions/workflows/python-distro.yml/badge.svg)](https://github.com/OpenForge-Foundation/probforge/actions/workflows/python-distro.yml)
+[![License](https://img.shields.io/badge/license-Apache--2.0-blue.svg)](https://github.com/OpenForge-Foundation/probforge/blob/main/LICENSE)
 [![Python](https://img.shields.io/badge/python-3.10%20--%203.14-blue.svg)](https://www.python.org/downloads/)
 
 > **Alpha.** The API is still moving and there are known gaps: see
-> [Status](https://github.com/ghosteau/fastdist/blob/main/README.md#status).
+> [Status](https://github.com/OpenForge-Foundation/probforge/blob/main/README.md#status).
 
 ---
 
 ## Installation
 
-> **Not on PyPI yet.** The name `fastdist` there belongs to an unrelated distance-metrics library, so
-> `pip install fastdist` will **not** get this project. Build from a checkout for now.
+> **Not on PyPI yet.** The name `probforge` there belongs to an unrelated distance-metrics library, so
+> `pip install probforge` will **not** get this project. Build from a checkout for now.
 
 ```bash
-git clone https://github.com/ghosteau/fastdist.git
-cd fastdist
+git clone https://github.com/OpenForge-Foundation/probforge.git
+cd probforge
 pip install .
 ```
 
@@ -33,7 +33,7 @@ most systems `pip install .` is all that is required.
 
 ```python
 import numpy as np
-from fastdist import Normal, Binomial, Utils
+from probforge import Normal, Binomial, Utils
 
 # Continuous distributions take scalars or arrays
 n = Normal(mu=0.0, sigma=1.0)
@@ -60,12 +60,12 @@ Utils.chebyshev_bound(variance=4.0, k=3.0)                      # 0.444...
 
 ### Scalar and array APIs
 
-Not every distribution is vectorised yet. Where a CUDA path exists the class exposes array-capable
+Not every distribution is vectorized yet. Where a CUDA path exists the class exposes array-capable
 `pdf`/`pmf`/`cdf`, which dispatch to CPU or GPU depending on input size:
 
-| Vectorised (`pdf` / `pmf` / `cdf`) | Scalar only (`*_scalar`) |
+| Vectorized (`pdf` / `pmf` / `cdf`) | Scalar only (`*_scalar`) |
 |---|---|
-| Normal (also `logpdf`), Bernoulli, Poisson, Uniform, Exponential, ChiSquare, DiscreteUniform | Binomial, Beta, Gamma, Geometric, NegativeBinomial |
+| Normal (also `logpdf`), Bernoulli, Poisson, Uniform, Exponential, ChiSquare, DiscreteUniform | Binomial, Beta, Gamma, Geometric, Hypergeometric, NegativeBinomial |
 
 Every distribution provides `mean()`, `variance()`, `stddev()`, `sample()`, and MGF/CGF where one exists in
 closed form.
@@ -75,10 +75,12 @@ closed form.
 ## What's included
 
 **Distributions** — Bernoulli, Beta, Binomial, Chi-square, Discrete Uniform, Exponential, Gamma, Geometric,
-Negative Binomial, Normal, Poisson, Uniform.
+Hypergeometric, Negative Binomial, Normal, Poisson, Uniform.
 
 All provide PDF/PMF and CDF. Moment-generating and cumulant-generating functions are available for the
-subset with closed forms.
+subset with closed forms. `Hypergeometric` is the one sampled *without* replacement — the exact null
+distribution behind Fisher's exact test — and takes named parameters
+(`population`, `successes`, `draws`) rather than SciPy's transposable `hypergeom(M, n, N)`.
 
 **Statistical utilities** — Chebyshev's inequality, Bayes' theorem, law of total probability, sigmoid and
 logit, Euclidean/Manhattan distance, cosine similarity, coefficient of variation, covariance, combinatorics
@@ -102,7 +104,7 @@ Normal(0.0, "1.0")            # TypeError: sigma must be a real number
 ```
 
 **A non-finite input is not an error.** `x = nan` or `+/-inf` yields `nan`, matching the C++ core and
-numpy's elementwise behaviour, so one bad value in an array does not abort the whole call. A string
+numpy's elementwise behavior, so one bad value in an array does not abort the whole call. A string
 is still a `TypeError`, even though numpy would happily read `"0.5"` as a number.
 
 ```python
@@ -125,23 +127,23 @@ anything returning a real number, `-1` from the integer samplers, and `INT_MIN` 
 Every `*_sample()` call draws from one shared Mersenne Twister engine. Seeding it makes a run reproducible:
 
 ```python
-import fastdist
+import probforge
 
-fastdist.seed(12345)
-a = [fastdist.Normal(0, 1).sample() for _ in range(5)]
+probforge.seed(12345)
+a = [probforge.Normal(0, 1).sample() for _ in range(5)]
 
-fastdist.seed(12345)
-b = [fastdist.Normal(0, 1).sample() for _ in range(5)]
+probforge.seed(12345)
+b = [probforge.Normal(0, 1).sample() for _ in range(5)]
 
 assert a == b                   # exactly equal, not merely close
 
-fastdist.seed_from_entropy()    # back to non-deterministic
+probforge.seed_from_entropy()    # back to non-deterministic
 ```
 
 Two limits are worth knowing before relying on this:
 
 1. **Seeding is per-thread.** The engine is `thread_local`, which is what makes concurrent sampling
-   lock-free — but a worker thread you spawn keeps its own entropy-initialised stream unless you seed it too.
+   lock-free — but a worker thread you spawn keeps its own entropy-initialized stream unless you seed it too.
 2. **Reproducible per platform, not across them.** `std::mt19937` is specified bit-for-bit by the C++
    standard, but the distribution adaptors built on it are not. The same seed gives different samples under
    libstdc++, libc++ and MSVC.
@@ -157,20 +159,20 @@ sigmoid/logit utilities.
 To build with CUDA you need an NVIDIA GPU, the CUDA toolkit, and on Windows a Visual Studio installation:
 
 ```bash
-FASTDIST_ENABLE_CUDA=1 pip install .
+PROBFORGE_ENABLE_CUDA=1 pip install .
 ```
 
 Where a GPU path exists, calls above a size threshold dispatch to it automatically. Thresholds are tunable:
 
 ```python
-from fastdist import config
+from probforge import config
 
 config.get_cuda_threshold("normal_pdf")
 config.set_cuda_threshold("normal_pdf", 250_000)
 config.auto_tune(classes=["normal"])   # benchmark CPU vs GPU and persist the crossover
 ```
 
-`auto_tune` writes to `~/.config/fastdist/config.json` (`%LOCALAPPDATA%\fastdist\config.json` on Windows).
+`auto_tune` writes to `~/.config/probforge/config.json` (`%LOCALAPPDATA%\probforge\config.json` on Windows).
 
 ---
 
@@ -185,16 +187,16 @@ This is a pre-1.0 library and the following are known:
 ## Contributing
 
 Build instructions, project layout, how to add a distribution, and the test and formatting workflow are in
-[CONTRIBUTING.md](https://github.com/ghosteau/fastdist/blob/main/CONTRIBUTING.md).
+[CONTRIBUTING.md](https://github.com/OpenForge-Foundation/probforge/blob/main/CONTRIBUTING.md).
 
-Release history is in [CHANGELOG.md](https://github.com/ghosteau/fastdist/blob/main/CHANGELOG.md). To report a vulnerability, see
-[SECURITY.md](https://github.com/ghosteau/fastdist/blob/main/SECURITY.md).
+Release history is in [CHANGELOG.md](https://github.com/OpenForge-Foundation/probforge/blob/main/CHANGELOG.md). To report a vulnerability, see
+[SECURITY.md](https://github.com/OpenForge-Foundation/probforge/blob/main/SECURITY.md).
 
 ---
 
 ## License
 
-Apache License 2.0 — see [LICENSE](https://github.com/ghosteau/fastdist/blob/main/LICENSE).
+Apache License 2.0 — see [LICENSE](https://github.com/OpenForge-Foundation/probforge/blob/main/LICENSE).
 
 ## Authors
 

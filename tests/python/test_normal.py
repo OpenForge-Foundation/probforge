@@ -4,7 +4,8 @@ import math
 import numpy as np
 import pytest
 
-from fastdist.distributions.normal import Normal
+from probforge.distributions.normal import Normal
+from probforge import _probforge as core
 
 
 # ---------------------------
@@ -151,7 +152,7 @@ def test_cdf_scalar_class_method():
 
 def test_logpdf_accepts_an_array(standard_normal):
     """
-    The vectorised path once dropped step_size when forwarding to the backend,
+    The vectorized path once dropped step_size when forwarding to the backend,
     which raised TypeError for every array input. Only the scalar path was
     covered, so nothing caught it.
     """
@@ -176,7 +177,7 @@ def _phi(x):
 
 @pytest.mark.parametrize("x", [-5.0, -8.0, -10.0, -20.0, -37.0])
 def test_cdf_keeps_relative_precision_in_the_lower_tail(x):
-    import fastdist._fastdist as core
+    import probforge._probforge as core
     expected = _phi(x)
     assert core.normal_cdf_scalar(x, 0.0, 1.0) == pytest.approx(expected, rel=1e-12)
     batch = core.normal_cdf_cpu(np.array([x]), 0.0, 1.0, 0.0)
@@ -186,7 +187,34 @@ def test_cdf_keeps_relative_precision_in_the_lower_tail(x):
 @pytest.mark.parametrize("x", [-0.8, -0.7072, -0.7071, -0.7, -0.3, 0.0, 2.0])
 def test_cdf_is_accurate_across_the_erf_erfc_crossover(x):
     """The implementation switches formulas at (x - mu) / (sigma * sqrt 2) = -0.5."""
-    import fastdist._fastdist as core
+    import probforge._probforge as core
     expected = 0.5 * math.erfc(-x / math.sqrt(2.0))
     assert core.normal_cdf_scalar(x, 0.0, 1.0) == pytest.approx(expected, rel=1e-14)
     assert core.normal_cdf_cpu(np.array([x]), 0.0, 1.0, 0.0)[0] == pytest.approx(expected, rel=1e-14)
+
+
+# ---------------------------------------------------------------------------
+# Numerical edge cases
+#
+# Regressions for confirmed defects. Each docstring states what the backend
+# did before the fix, and every expected value is derived independently -- from
+# a closed form, exact rational arithmetic, or a numerically stable
+# rearrangement -- rather than captured from a previous run.
+# ---------------------------------------------------------------------------
+
+
+@pytest.mark.parametrize("x, mu, sigma", [(1.0, 0.0, 0.0), (1.0, 0.0, -2.0),
+                                          (float("nan"), 0.0, 1.0),
+                                          (1.0, float("inf"), 1.0)])
+def test_z_score_rejects_invalid_arguments(x, mu, sigma):
+    """
+    z_score divided unchecked while every other entry point validated: a zero
+    sigma returned infinity and a negative sigma silently flipped the sign of
+    the score.
+    """
+    assert math.isnan(core.z_score(x, mu, sigma))
+
+
+def test_z_score_still_correct_when_valid():
+    """Adding the guard must not disturb the values it lets through."""
+    assert core.z_score(3.0, 1.0, 2.0) == pytest.approx(1.0, rel=1e-15)

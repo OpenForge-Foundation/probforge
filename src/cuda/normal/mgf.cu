@@ -5,11 +5,11 @@
 #include <cuda_runtime.h>
 #include <stdexcept>
 #include <string>
-#include "fastdist/cuda/executor.cuh"
-#include "fastdist/cuda/normal.cuh"
-#include "fastdist/math/constants.h"
+#include "probforge/cuda/executor.cuh"
+#include "probforge/cuda/normal.cuh"
+#include "probforge/math/constants.h"
 
-namespace fastdist::cuda::normal {
+namespace probforge::cuda::normal {
     // CUDA kernel
     __global__ void normal_mgf_kernel(const double* t, double* output, const int n, const double mu, const double sigma,
                                       const double stepSize, const int offset) {
@@ -32,7 +32,7 @@ namespace fastdist::cuda::normal {
     // Dispatcher
     void normal_mgf_dispatcher(const double* t, double* output, const int n, const double mu, const double sigma,
                                const double stepSize) {
-        execute_cuda_kernel<double, double>(normal_mgf_kernel, t, output, n,
-                                            StreamingThresholds::COMPLEX_MATH, mu, sigma, stepSize);
+        execute_cuda_kernel<double, double>(normal_mgf_kernel, t, output, n, StreamingThresholds::COMPLEX_MATH, mu,
+                                            sigma, stepSize);
     }
-} // namespace fastdist::cuda::normal
+} // namespace probforge::cuda::normal
