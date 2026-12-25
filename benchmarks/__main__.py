@@ -14,6 +14,7 @@ import argparse
 import hashlib
 import json
 import platform
+import statistics
 import subprocess
 import sys
 from dataclasses import asdict
@@ -26,9 +27,9 @@ import scipy
 import probforge
 import probforge._probforge as core
 
-from .cases import CASES, CPU, CUDA, SCALAR, STATS
+from .cases import CASES, CPU, CUDA, SCALAR
 from .compare import compare
-from .timing import PROFILES, Gpu, Result, measure
+from .timing import IDLE_S, IDLE_SIZES, PROFILES, Gpu, Result, measure, rival, speedup
 
 REPORTS_DIR = Path(__file__).resolve().parent / "reports"
 GPU_FIELDS = "name,driver_version,clocks.sm,pcie.link.gen.current"
@@ -78,12 +79,16 @@ def fmt_time(seconds: float | None) -> str:
     return f"{seconds * 1e9:.0f}ns"
 
 
+def fmt_speedup(ratio: float | None) -> str:
+    return "" if ratio is None else f"{ratio:.2f}x"
+
+
 def show(r: Result) -> None:
-    rival = r.best(ours=False)
-    wrong = "".join(f"  WRONG on {'gpu' if label == CUDA else 'cpu'}: off by {r.error[label]:.1e}" for label in r.wrong)
-    print(f"{r.case:<34}{'call' if r.n == SCALAR else f'{r.n:,}':>11}{fmt_time(r.seconds[CPU]):>11}"
-          f"{fmt_time(r.seconds.get(CUDA)):>11}{fmt_time(r.seconds[rival]):>12} {rival:<12}{r.speedup:>8.2f}x{wrong}",
-          flush=True)
+    best = rival(r.seconds)
+    wrong = "".join(f"  WRONG: {label} is off by {r.error[label]:.1e}" for label in r.wrong)
+    print(f"{r.case:<31}{'call' if r.n == SCALAR else f'{r.n:,}':>11}{fmt_time(r.seconds[CPU]):>10}"
+          f"{fmt_time(r.seconds.get(CUDA)):>10}{fmt_time(r.seconds[best]):>10} {best:<13}"
+          f"{fmt_speedup(speedup(r.seconds, CPU)):>8}{fmt_speedup(speedup(r.seconds, CUDA)):>9}{wrong}", flush=True)
 
 
 def run(args) -> int:
@@ -97,7 +102,7 @@ def run(args) -> int:
 
     if not args.json:
         print(f"probforge {env['probforge']}, build {env['build_id']}, GPU: {env['gpu'] or 'none'}\n")
-        print(f"{'case':<34}{'n':>11}{'cpu':>11}{'gpu':>11}{'best rival':>12} {'':<12}{'speedup':>9}")
+        print(f"{'case':<31}{'n':>11}{'cpu':>10}{'gpu':>10}{'best':>10} {'rival':<13}{'cpu win':>8}{'gpu win':>9}")
 
     results = []
     for case in cases:
@@ -106,12 +111,17 @@ def run(args) -> int:
             if not args.json:
                 show(results[-1])
 
-    report = {"environment": env, "profile": args.profile,
-              "results": [{**asdict(r), "speedup": r.speedup} for r in results]}
+    report = {"environment": env, "profile": args.profile, "results": [asdict(r) for r in results]}
+    if gpu and args.profile == "full":
+        report["gpu"] = {"first_call_s": gpu.first_call_s, "idle": [gpu.idle_cost(n) for n in IDLE_SIZES]}
     if args.json:
         json.dump(report, sys.stdout)
         return 0
-    summarize(results)
+    print()
+    print_table(*summary(report["results"]))
+    wrong = sorted({r.case for r in results if r.wrong})
+    if wrong:
+        print(f"\nwrong answers in: {', '.join(wrong)}")
     if args.save:
         REPORTS_DIR.mkdir(exist_ok=True)
         stamp = env["timestamp_utc"].replace("-", "").replace(":", "")[:15]
@@ -121,36 +131,63 @@ def run(args) -> int:
     return 1 if any(r.wrong for r in results) else 0
 
 
-def summarize(results: list[Result]) -> None:
-    against_stats = [r for r in results if STATS in r.seconds]
-    wins = sum(r.speedup > 1 for r in results)
-    print(f"\nfaster than the best alternative in {wins} of {len(results)} rows")
-    if against_stats:
-        wins = sum(r.seconds[STATS] > r.seconds[r.best(ours=True)] for r in against_stats)
-        print(f"faster than scipy.stats in {wins} of {len(against_stats)} rows")
-    wrong = sorted({r.case for r in results if r.wrong})
-    if wrong:
-        print(f"wrong answers in: {', '.join(wrong)}")
+def size_name(n: int) -> str:
+    return "one call" if n == SCALAR else f"{n:,}"
+
+
+def summary(results: list[dict]) -> tuple[list[str], list[list[str]]]:
+    """Count wins by input size, keeping CPU, GPU and random draws apart."""
+    groups: dict[str, list[dict]] = {}
+    for r in sorted(results, key=lambda r: ("sample" in r["case"], r["n"])):
+        name = size_name(r["n"]) if "sample" not in r["case"] else "one draw" if r["n"] == SCALAR else "many draws"
+        groups.setdefault(name, []).append(r["seconds"])
+
+    rows = []
+    for name, group in groups.items():
+        row = [name]
+        for device in (CPU, CUDA):
+            ratios = [ratio for seconds in group if (ratio := speedup(seconds, device)) is not None]
+            row += [f"{sum(r > 1 for r in ratios)} of {len(ratios)}",
+                    fmt_speedup(statistics.median(ratios))] if ratios else ["", ""]
+        rows.append(row)
+    return ["input", "CPU fastest", "CPU median", "GPU fastest", "GPU median"], rows
+
+
+def print_table(header: list[str], rows: list[list[str]]) -> None:
+    # Padded so it reads as a table in a terminal too; Markdown ignores the extra spaces.
+    first, *rest = [max(map(len, column)) for column in zip(header, *rows)]
+    for row in [header, ["-" * first] + ["-" * (width - 1) + ":" for width in rest], *rows]:
+        print(f"| {row[0]:<{first}} | " + " | ".join(f"{cell:>{width}}" for cell, width in zip(row[1:], rest)) + " |")
 
 
 def table(path: Path) -> int:
-    """Print one row per case, with the speedup over the fastest alternative at each size."""
+    """Print a saved report as Markdown: a summary, then every case on the CPU and on the GPU."""
     report = json.loads(path.read_text(encoding="utf-8"))
-    env = report["environment"]
-    rows: dict[str, dict[int, str]] = {}
-    for r in report["results"]:
-        rows.setdefault(r["case"], {})[r["n"]] = f"{r['speedup']:.2f}x" + (" (wrong)" if r["wrong"] else "")
-    sizes = sorted({r["n"] for r in report["results"]})
-
+    env, results = report["environment"], report["results"]
     print(f"<!-- generated by `python -m benchmarks table {path.name}` -->")
     print(f"probforge {env['probforge']}, build `{env['build_id']}`, {env['timestamp_utc'][:10]}. CPU: {env['cpu']}. "
-          f"GPU: {env['gpu'] or 'none'}. Python {env['python']}, NumPy {env['numpy']}, SciPy {env['scipy']}.\n")
-    header = ["case"] + ["one call" if n == SCALAR else f"{n:,}" for n in sizes]
-    body = [[f"`{case}`"] + [cells.get(n, "") for n in sizes] for case, cells in rows.items()]
-    # Padded so it reads as a table in a terminal too; Markdown ignores the extra spaces.
-    first, *rest = [max(map(len, column)) for column in zip(header, *body)]
-    for row in [header, ["-" * first] + ["-" * (width - 1) + ":" for width in rest], *body]:
-        print(f"| {row[0]:<{first}} | " + " | ".join(f"{cell:>{width}}" for cell, width in zip(row[1:], rest)) + " |")
+          f"GPU: {env['gpu'] or 'none'}. Python {env['python']}, NumPy {env['numpy']}, SciPy {env['scipy']}.")
+    print("\n### Summary\n")
+    print_table(*summary(results))
+
+    for title, device in (("CPU", CPU), ("GPU, kept busy", CUDA)):
+        cells: dict[str, dict[int, str]] = {}
+        for r in results:
+            if device in r["seconds"]:
+                note = " (wrong)" if device in r["wrong"] else ""
+                cells.setdefault(r["case"], {})[r["n"]] = fmt_speedup(speedup(r["seconds"], device)) + note
+        if cells:
+            sizes = sorted({n for row in cells.values() for n in row})
+            print(f"\n### {title}\n")
+            print_table(["case", *map(size_name, sizes)],
+                        [[f"`{case}`", *(row.get(n, "") for n in sizes)] for case, row in cells.items()])
+
+    if gpu := report.get("gpu"):
+        print(f"\n### GPU after {IDLE_S} seconds idle\n")
+        keys = ("busy_s", "idle_best_s", "idle_worst_s", "cpu_s")
+        print_table(["`Normal.pdf`", "GPU busy", "GPU idle, best", "GPU idle, worst", "CPU"],
+                    [[f"{g['n']:,}", *(fmt_time(g[k]) for k in keys)] for g in gpu["idle"]])
+        print(f"\nThe first GPU call in a program took {fmt_time(gpu['first_call_s'])}.")
     return 0
 
 

@@ -11,7 +11,7 @@ sys.path.append(str(Path(__file__).resolve().parents[2]))
 
 from benchmarks.cases import CASES, NOT_TIMED  # noqa: E402
 from benchmarks.compare import judge  # noqa: E402
-from benchmarks.timing import _relative_error  # noqa: E402
+from benchmarks.timing import _relative_error, prepare, relative_errors  # noqa: E402
 
 PUBLIC = {
     f"{name}.{method}"
@@ -34,6 +34,13 @@ def test_cases_cover_real_methods():
 def test_case_names_are_unique():
     names = [case.name for case in CASES]
     assert len(names) == len(set(names))
+
+
+@pytest.mark.parametrize("case", [c for c in CASES if c.check], ids=lambda c: c.name)
+def test_every_implementation_agrees(case):
+    for n in case.sizes((1, 1_000)):
+        errors = relative_errors(case, prepare(case, n))
+        assert all(e <= case.rtol for e in errors.values()), errors
 
 
 def test_relative_error_catches_wrong_tiny_values():

@@ -7,16 +7,20 @@ import sys
 import time
 import zlib
 from dataclasses import dataclass
+from typing import Callable
 
 import numpy as np
 
 import probforge._probforge as core
 from probforge import config
 
-from .cases import CPU, CUDA, OURS, SCALAR, SCALAR_CALLS, STATS, Case
+from .cases import CUDA, DIRECT, OURS, SCALAR, SCALAR_CALLS, STATS, Case
 
 MIN_ROUND_S = 1e-3
 MIN_ROUNDS = 5
+IDLE_S = 1.5
+IDLE_TRIES = 6
+IDLE_SIZES = (100_000, 1_000_000, 10_000_000)
 
 
 @dataclass(frozen=True)
@@ -40,19 +44,19 @@ class Result:
     seconds: dict[str, float]
     # Gap between the best and median round, in percent.
     noise_pct: dict[str, float]
-    # Worst relative error against the reference, for probforge's own implementations.
+    # Worst relative error against the reference.
     error: dict[str, float]
     # Implementations whose error is over the case's limit.
     wrong: list[str]
 
-    def best(self, ours: bool) -> str:
-        return min((label for label in self.seconds if (label in OURS) == ours),
-                   key=lambda label: self.seconds[label])
 
-    @property
-    def speedup(self) -> float:
-        """probforge's best against the fastest alternative; above 1 means probforge is faster."""
-        return self.seconds[self.best(ours=False)] / self.seconds[self.best(ours=True)]
+def rival(seconds: dict[str, float]) -> str:
+    return min((label for label in seconds if label not in OURS), key=lambda label: seconds[label])
+
+
+def speedup(seconds: dict[str, float], device: str) -> float | None:
+    """One device against the fastest rival; above 1 means probforge is faster."""
+    return seconds[rival(seconds)] / seconds[device] if device in seconds else None
 
 
 class Gpu:
@@ -61,33 +65,51 @@ class Gpu:
     def __init__(self):
         self.x = np.random.default_rng(0).normal(size=100_000)
         self.best = float("inf")
+        self.first_call_s = _time(self._call, 1)
         self.wake(at_least=2.0)
+
+    def _call(self) -> None:
+        core.normal_pdf_cuda(self.x, 0.0, 1.0, 0.0)
 
     def wake(self, at_least: float = 0.0, at_most: float = 3.0) -> None:
         start, steady = time.perf_counter(), 0
         while True:
-            t = time.perf_counter()
-            core.normal_pdf_cuda(self.x, 0.0, 1.0, 0.0)
-            now = time.perf_counter()
-            self.best = min(self.best, now - t)
-            steady = steady + 1 if now - t < 1.2 * self.best else 0
-            if (steady >= 5 and now - start >= at_least) or now - start >= at_most:
+            took = _time(self._call, 1)
+            self.best = min(self.best, took)
+            steady = steady + 1 if took < 1.2 * self.best else 0
+            elapsed = time.perf_counter() - start
+            if (steady >= 5 and elapsed >= at_least) or elapsed >= at_most:
                 return
 
+    def idle_cost(self, n: int) -> dict:
+        """Time Normal.pdf on a busy GPU, on one that has sat idle, and on the CPU."""
+        x = np.random.default_rng(n).normal(size=n)
+        self.wake()
+        busy = min(_time(lambda: core.normal_pdf_cuda(x, 0.0, 1.0, 0.0), 1) for _ in range(10))
+        idle = []
+        for _ in range(IDLE_TRIES):
+            self.wake()
+            time.sleep(IDLE_S)
+            idle.append(_time(lambda: core.normal_pdf_cuda(x, 0.0, 1.0, 0.0), 1))
+        cpu = min(_time(lambda: core.normal_pdf_cpu(x, 0.0, 1.0, 0.0), 1) for _ in range(5))
+        # How far the clocks drop varies from one try to the next, so keep the spread.
+        return {"n": n, "busy_s": busy, "idle_best_s": min(idle), "idle_worst_s": max(idle), "cpu_s": cpu}
 
-def measure(case: Case, n: int, budget_s: float, gpu: Gpu | None) -> Result:
+
+def prepare(case: Case, n: int) -> dict[str, Callable]:
+    """Build the input once and bind it to every implementation."""
     # crc32 rather than hash(), which changes between processes.
     rng = np.random.default_rng([zlib.crc32(case.name.encode()), n])
     data = case.make_input(rng, SCALAR_CALLS if n == SCALAR else n)
     if n == SCALAR:
         values = data.tolist()
-        calls = {label: _loop(case.impls[label], values) for label in case.labels(n)}
-    else:
-        calls = {label: _call(case.impls[label], data) for label in case.labels(n)}
-    if gpu is None:
-        calls.pop(CUDA, None)
+        return {label: _loop(fn, values) for label, fn in case.impls(n).items()}
+    return {label: _call(fn, data) for label, fn in case.impls(n).items()}
 
-    error = _errors(case, calls) if case.check else {}
+
+def measure(case: Case, n: int, budget_s: float, gpu: Gpu | None) -> Result:
+    calls = prepare(case, n)
+    error = relative_errors(case, calls) if case.check else {}
 
     rounds = _interleaved({k: f for k, f in calls.items() if k != CUDA}, case, budget_s)
     if gpu and CUDA in calls:
@@ -142,13 +164,13 @@ def _time(fn, repeats: int) -> float:
     return (time.perf_counter() - start) / repeats
 
 
-def _errors(case: Case, calls) -> dict[str, float]:
-    """Compare probforge with SciPy, or with the direct formula where SciPy has none."""
-    reference = STATS if STATS in calls else next(label for label in calls if label not in OURS)
+def relative_errors(case: Case, calls) -> dict[str, float]:
+    """Compare everything with SciPy, or with the direct formula where SciPy has none."""
+    reference = STATS if STATS in calls else DIRECT
     expected = np.asarray(calls[reference](), dtype=float)
     error = {}
     for label in calls:
-        if label in OURS:
+        if label != reference:
             _use_device(case, label)
             error[label] = _relative_error(np.asarray(calls[label](), dtype=float), expected)
     return error

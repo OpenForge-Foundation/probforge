@@ -1,8 +1,8 @@
 # Benchmark history
 
 The performance log for v0.1.0 development, kept as written. Its numbers came from an earlier set of
-scripts (`run.py`, `compare.py` and `table.py`), which are no longer in the repository. The raw reports
-are in [`results/`](results).
+scripts (`run.py`, `compare.py` and `table.py`). Those scripts and the raw reports are now only in the git
+history.
 
 Current results are in [`BENCHMARKS.md`](../BENCHMARKS.md). They are not comparable with the figures here:
 the new suite times the public API and compares it with the fastest alternative.
