@@ -47,10 +47,10 @@ jobs:
                         label: linux-x86_64
                     -   os: windows-latest
                         label: windows-amd64
-                    # macos-13 was retired, and the Intel images are now paid
-                    # -large runners, so there is no free x86_64 macOS runner.
-                    # Build both arches here and cross-compile x86_64.
-                    -   os: macos-14
+                    # Apple Silicon. Both arches are built here, with x86_64
+                    # cross-compiled. -latest because pinned macOS images are
+                    # retired about once a year, which fails the job outright.
+                    -   os: macos-latest
                         label: macos
 
         steps:
