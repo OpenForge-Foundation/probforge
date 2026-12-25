@@ -194,8 +194,9 @@ call in `CMakeLists.txt`.
   error, and CI no longer retries failed C++ tests.
 - `requirements.txt` is now `requirements-dev.txt`. Runtime dependencies are declared only in the package
   metadata.
-- CUDA transfers go through reusable pinned host memory, and the threads per block are chosen for each
-  kernel instead of being fixed at 256.
+- CUDA transfers go through reusable pinned host memory.
+- The CUDA distance functions keep their GPU buffers between calls instead of allocating them every time, and
+  split vectors of 32 or more elements across 32 threads.
 - CUDA builds target the installed GPU by default on CMake 3.24+. Pass `-DCMAKE_CUDA_ARCHITECTURES=<arch>`
   to build for other hardware.
 - Package metadata moved from `setup.py` into `pyproject.toml`.

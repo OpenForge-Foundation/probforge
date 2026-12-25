@@ -5,9 +5,9 @@
 #include <cuda_runtime.h>
 #include <stdexcept>
 #include <string>
-#include "poisson_device.cuh"
 #include "probforge/cuda/executor.cuh"
 #include "probforge/cuda/poisson.cuh"
+#include "probforge/cuda/poisson_device.cuh"
 #include "probforge/math/constants.h"
 
 namespace probforge::cuda::poisson {

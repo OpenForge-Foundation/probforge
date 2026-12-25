@@ -1,3 +1,4 @@
+// include/probforge/cuda/uniform_device.cuh
 // Device-side uniform helper shared by the MGF and CGF kernels. It mirrors src/math/special.cpp.
 #pragma once
 

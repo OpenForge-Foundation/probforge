@@ -1,6 +1,7 @@
 """Numeric tests for the Utils statistical helpers against closed-form references."""
 
 import math
+from concurrent.futures import ThreadPoolExecutor
 
 import numpy as np
 import pytest
@@ -492,3 +493,52 @@ def test_cuda_matches_cpu_at_extreme_magnitudes():
                      (Utils.cosine_similarity_cuda, Utils.cosine_similarity)):
         want = [cpu(a, b) for a, b in zip(x, y)]
         assert gpu(np.array(x), np.array(y)).tolist() == pytest.approx(want, rel=1e-14, abs=0.0)
+
+
+CUDA_DISTANCES = [(getattr(Utils, f"{name}_cuda"), getattr(Utils, name))
+                  for name in ("euclidean_distance", "manhattan_distance", "cosine_similarity")]
+
+
+def _rows(fn, x, y):
+    return [fn(a.tolist(), b.tolist()) for a, b in zip(x, y)]
+
+
+@pytest.mark.skipif(not Utils.is_cuda_available(), reason="needs a CUDA build and device")
+@pytest.mark.parametrize("dims", [1, 3, 31, 32, 33, 100, 1000])
+@pytest.mark.parametrize("pairs", [1, 9, 300])
+@pytest.mark.parametrize("gpu, cpu", CUDA_DISTANCES)
+def test_cuda_distances_match_cpu_at_any_length(gpu, cpu, dims, pairs):
+    """Vectors of 32 or more are split across a warp, shorter ones are not."""
+    x, y = np.random.default_rng(dims).uniform(0.1, 1.0, size=(2, pairs, dims))
+    assert gpu(x, y).tolist() == pytest.approx(_rows(cpu, x, y), rel=1e-13)
+
+
+@pytest.mark.skipif(not Utils.is_cuda_available(), reason="needs a CUDA build and device")
+@pytest.mark.parametrize("bad", [np.nan, np.inf])
+@pytest.mark.parametrize("dims", [5, 70])
+@pytest.mark.parametrize("gpu, cpu", CUDA_DISTANCES)
+def test_cuda_distances_only_spoil_the_bad_row(gpu, cpu, dims, bad):
+    x, y = np.random.default_rng(1).uniform(0.1, 1.0, size=(2, 4, dims))
+    x[1, -1] = y[2, dims // 2] = bad
+    got = gpu(x, y)
+    assert np.isnan(got).tolist() == [False, True, True, False]
+    assert got[[0, 3]].tolist() == pytest.approx(_rows(cpu, x[[0, 3]], y[[0, 3]]), rel=1e-13)
+
+
+@pytest.mark.skipif(not Utils.is_cuda_available(), reason="needs a CUDA build and device")
+@pytest.mark.parametrize("scale", [1e200, 1e-200])
+def test_long_cuda_distances_survive_extreme_magnitudes(scale):
+    x, y = scale * np.random.default_rng(2).uniform(0.1, 1.0, size=(2, 3, 100))
+    for gpu, cpu in CUDA_DISTANCES:
+        assert gpu(x, y).tolist() == pytest.approx(_rows(cpu, x, y), rel=1e-13, abs=0.0)
+
+
+@pytest.mark.skipif(not Utils.is_cuda_available(), reason="needs a CUDA build and device")
+def test_cuda_distances_share_buffers_safely_between_threads():
+    rng = np.random.default_rng(3)
+    jobs = [(gpu, *rng.uniform(0.1, 1.0, size=(2, pairs, 64)))
+            for pairs in (10, 5_000, 200, 20_000) for gpu, _ in CUDA_DISTANCES] * 4
+    want = [gpu(x, y) for gpu, x, y in jobs]
+    with ThreadPoolExecutor(8) as pool:
+        got = list(pool.map(lambda job: job[0](job[1], job[2]), jobs))
+    assert all(np.array_equal(a, b) for a, b in zip(got, want))

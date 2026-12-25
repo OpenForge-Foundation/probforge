@@ -7,7 +7,6 @@
 #include <stdexcept> // std::runtime_error
 #include <string>
 #include <utility> // std::forward
-#include <vector>
 
 #ifdef PROBFORGE_ENABLE_CUDA
 #include "probforge/cuda/executor.cuh"
@@ -108,24 +107,17 @@ namespace probforge::wrapper {
         }
 
         const int batch_count = cuda_size(buf1.shape[0]);
-        cuda_size(buf1.size); // the row offsets below run up to the element count
+        cuda_size(buf1.size); // the thread count can reach the element count
         const auto dims = static_cast<int>(buf1.shape[1]);
 
-        // Prepare host output and strides vector
         py::array_t<double> result(batch_count);
-        std::vector<int> strides(static_cast<size_t>(batch_count) + 1);
-
-        for (int i = 0; i <= batch_count; ++i) {
-            strides[i] = i * dims;
-        }
-
         const auto* x_ptr = static_cast<const double*>(buf1.ptr);
         const auto* y_ptr = static_cast<const double*>(buf2.ptr);
         auto* out_ptr = static_cast<double*>(result.request().ptr);
 
         {
             py::gil_scoped_release release;
-            dispatcher(x_ptr, y_ptr, out_ptr, strides.data(), batch_count);
+            dispatcher(x_ptr, y_ptr, out_ptr, dims, batch_count);
             check_cuda_status();
         }
 

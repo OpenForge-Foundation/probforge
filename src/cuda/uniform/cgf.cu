@@ -7,8 +7,8 @@
 #include <string>
 #include "probforge/cuda/executor.cuh"
 #include "probforge/cuda/uniform.cuh"
+#include "probforge/cuda/uniform_device.cuh"
 #include "probforge/math/constants.h"
-#include "uniform_device.cuh"
 
 namespace probforge::cuda::uniform {
     // CUDA kernel

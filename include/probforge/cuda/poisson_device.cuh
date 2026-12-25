@@ -1,3 +1,4 @@
+// include/probforge/cuda/poisson_device.cuh
 // Device-side Poisson helpers shared by the PMF and CDF kernels. They mirror src/math/special.cpp.
 #pragma once
 
