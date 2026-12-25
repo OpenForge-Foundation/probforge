@@ -125,6 +125,12 @@ call in `CMakeLists.txt`.
 - `setup.py` no longer hardcodes the `Visual Studio 17 2022` CMake generator. CMake selects the newest
   Visual Studio present, so builds work on machines with a different version installed. Set
   `CMAKE_GENERATOR` to pin one.
+- `Bernoulli.mgf` and `Bernoulli.cgf` truncated array inputs to integers, so t = 0.9 was evaluated as
+  t = 0 on both the CPU and GPU paths. Scalar inputs were unaffected.
+- Calling the same CUDA function from several threads could crash the process, because one call could free
+  the device buffers another was still using. Each function's buffers are now guarded by a lock.
+- A pending CUDA error reset the whole device and then carried on using the freed buffers. It now raises
+  `RuntimeError`.
 
 ### Added
 
@@ -188,6 +194,10 @@ call in `CMakeLists.txt`.
   error, and CI no longer retries failed C++ tests.
 - `requirements.txt` is now `requirements-dev.txt`. Runtime dependencies are declared only in the package
   metadata.
+- CUDA transfers go through reusable pinned host memory, and the threads per block are chosen for each
+  kernel instead of being fixed at 256.
+- CUDA builds target the installed GPU by default on CMake 3.24+. Pass `-DCMAKE_CUDA_ARCHITECTURES=<arch>`
+  to build for other hardware.
 - Package metadata moved from `setup.py` into `pyproject.toml`.
 - `NDEBUG` is undefined for the `probforge_tests` target, so its `assert()`-based checks stay live in Release
   builds. They were previously compiled away, meaning the suite reported success without testing anything.

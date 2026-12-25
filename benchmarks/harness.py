@@ -152,7 +152,6 @@ def environment() -> dict:
     except ImportError:
         scipy_version = None
 
-    sys.path.insert(0, str(REPO_ROOT / "python"))
     import probforge
     import probforge._probforge as core
 

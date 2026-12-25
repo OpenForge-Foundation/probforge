@@ -141,6 +141,20 @@ class TestBernoulli:
         assert isinstance(vals, np.ndarray)
         assert vals.shape == (3,)
 
+    def test_mgf_cgf_array_fractional_t(self):
+        b = Bernoulli(0.3)
+        t = np.array([-1.5, -0.25, 0.5, 0.9])
+        expected = 0.7 + 0.3 * np.exp(t)
+        np.testing.assert_allclose(b.mgf(t), expected, rtol=1e-12)
+        np.testing.assert_allclose(b.cgf(t), np.log(expected), rtol=1e-12)
+
+    @pytest.mark.skipif(not Bernoulli.is_cuda_available(), reason="requires a CUDA build")
+    def test_mgf_cgf_cuda_fractional_t(self):
+        t = np.array([-1.5, -0.25, 0.5, 0.9])
+        expected = 0.7 + 0.3 * np.exp(t)
+        np.testing.assert_allclose(Bernoulli._mgf_cuda(t, 0.3), expected, rtol=1e-12)
+        np.testing.assert_allclose(Bernoulli._cgf_cuda(t, 0.3), np.log(expected), rtol=1e-12)
+
     # ------------------
     # Sampling
     # ------------------

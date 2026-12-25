@@ -36,9 +36,7 @@ namespace probforge::cuda::poisson {
 
     // Dispatcher
     void poisson_pmf_dispatcher(const double* x, double* output, const int n, const double lambda, const int stepSize) {
-        DeviceContext<double, double>& ctx = get_context<double, double>(n);
-
-        execute_cuda_kernel<double, double>(poisson_pmf_kernel, x, output, ctx.dev_in, ctx.dev_out, n,
-                                            StreamingThresholds::COMPLEX_MATH, lambda, stepSize);
+        execute_cuda_kernel<double, double>(poisson_pmf_kernel, x, output, n, StreamingThresholds::COMPLEX_MATH, lambda,
+                                            stepSize);
     }
 } // namespace probforge::cuda::poisson

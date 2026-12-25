@@ -187,7 +187,7 @@ class Bernoulli:
         return validated
 
     @staticmethod
-    def _validate_array(arr: ArrayLike, input_name: str) -> NDArray[np.int64]:
+    def _validate_array(arr: ArrayLike, input_name: str) -> Union[NDArray[np.int64], NDArray[np.float64]]:
         """
         Validate and convert a sequence to a NumPy array.
 
@@ -201,7 +201,7 @@ class Bernoulli:
         Returns
         -------
         np.ndarray
-            1D array of integers.
+            1D array of integers for `'k'`, or floats for `'t'`.
 
         Raises
         ------
@@ -217,7 +217,7 @@ class Bernoulli:
         """
 
         try:
-            arr = np.atleast_1d(arr).astype(np.int64)
+            arr = np.atleast_1d(arr).astype(np.int64 if input_name == "k" else np.float64)
         except (ValueError, TypeError):
             raise TypeError(f"{input_name} must be numeric (Real, or array-like of numbers)")
 

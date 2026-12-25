@@ -21,3 +21,5 @@ __pycache__/
 .ipynb_checkpoints/
 results/
 .claude/
+.zed/
+build-cuda/
