@@ -174,6 +174,8 @@ Normal is the reference implementation; follow it.
 4. **Tests** — add `tests/cpp/test_<name>.cpp`, declare it in `tests/cpp/test_app.cpp` (forward
    declaration plus an entry in the `tests` table), add the name to `PROBFORGE_TEST_CASES` in
    `CMakeLists.txt`, and add `tests/python/test_<name>.py`.
+5. **Benchmarks** — add a case for each public method to `benchmarks/cases.py`. `test_benchmarks.py` fails
+   for any method that is neither timed nor listed in `NOT_TIMED`.
 
 Statistical assertions should size their tolerance from the estimator's standard error, not a round number.
 A tolerance at 2σ fails several percent of runs.

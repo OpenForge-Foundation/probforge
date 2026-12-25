@@ -158,7 +158,7 @@ CASES: list[Case] = [
     batch("Poisson.pmf", busy.pmf, counts(1000), poisson_pmf(1000.0), lambda k: sps.poisson.pmf(k, 1000), "rate=1000"),
     batch("Poisson.cdf", poisson.cdf, counts(4), lambda k: sp.pdtr(k, 4.0), lambda k: sps.poisson.cdf(k, 4)),
     batch("Poisson.cdf", busy.cdf, counts(1000), lambda k: sp.pdtr(k, 1000.0), lambda k: sps.poisson.cdf(k, 1000),
-          "rate=1000", max_n=10_000),
+          "rate=1000", max_n=1_000_000),
     batch("Poisson.mgf", poisson.mgf, small_t, lambda t: np.exp(4.0 * np.expm1(t))),
     batch("Poisson.cgf", poisson.cgf, small_t, lambda t: 4.0 * np.expm1(t)),
     batch("Poisson.cgf", poisson.cgf, near_zero, lambda t: 4.0 * np.expm1(t), variant="near zero"),
@@ -258,7 +258,7 @@ CASES: list[Case] = [
     *draws("Uniform.sample", uniform01.sample, lambda g, n: g.uniform(size=n)),
 ]
 
-# Public methods left out on purpose. tests/python/test_benchmark_suite.py fails for anything in neither list.
+# Public methods left out on purpose. tests/python/test_benchmarks.py fails for anything in neither list.
 NOT_TIMED = {
     "mean": "one-line arithmetic",
     "variance": "one-line arithmetic",

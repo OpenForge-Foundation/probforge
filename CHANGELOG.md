@@ -146,9 +146,9 @@ call in `CMakeLists.txt`.
   `seed_rng_from_entropy` in `probforge/math/rng.h`. Every sampler now draws from one shared thread-local
   Mersenne Twister, seeded through `std::seed_seq`, and any signed 64-bit value is accepted. A seed
   reproduces a run on one platform and toolchain, and applies to the calling thread only.
-- A benchmark suite under `benchmarks/`, and `BENCHMARKS.md` as a performance log generated from its
-  recorded results. It compares against SciPy, checks numerical agreement before timing, flags regressions
-  against the run's measured noise, and times the CUDA paths when they are built.
+- A benchmark suite, run with `python -m benchmarks`. It times the public API on the CPU and, when built,
+  CUDA, against the fastest NumPy or SciPy alternative, and checks relative error before timing. It can
+  compare two builds by alternating between them in fresh processes. Results are in `BENCHMARKS.md`.
 - Type stubs for the compiled extension (`_probforge.pyi`), with a CI check that keeps them in step with the
   bindings.
 - A PyPI release workflow using Trusted Publishing, with a TestPyPI dry-run option. Only a tag matching the

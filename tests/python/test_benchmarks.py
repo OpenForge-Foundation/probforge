@@ -9,9 +9,9 @@ import probforge.distributions as distributions
 pytest.importorskip("scipy")
 sys.path.append(str(Path(__file__).resolve().parents[2]))
 
-from benchmarks.suite.cases import CASES, NOT_TIMED  # noqa: E402
-from benchmarks.suite.compare import judge  # noqa: E402
-from benchmarks.suite.timing import _relative_error  # noqa: E402
+from benchmarks.cases import CASES, NOT_TIMED  # noqa: E402
+from benchmarks.compare import judge  # noqa: E402
+from benchmarks.timing import _relative_error  # noqa: E402
 
 PUBLIC = {
     f"{name}.{method}"
@@ -24,7 +24,7 @@ COVERED = {method for case in CASES for method in case.covers}
 
 def test_every_public_method_is_timed_or_excluded():
     missing = {m for m in PUBLIC - COVERED if m not in NOT_TIMED and m.split(".")[1] not in NOT_TIMED}
-    assert not missing, f"add to benchmarks/suite/cases.py: {sorted(missing)}"
+    assert not missing, f"add to benchmarks/cases.py: {sorted(missing)}"
 
 
 def test_cases_cover_real_methods():

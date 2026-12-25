@@ -28,7 +28,7 @@ class Profile:
 
 PROFILES = {
     "quick": Profile((SCALAR, 10_000, 1_000_000), 0.03),
-    "full": Profile((SCALAR, 1_000, 10_000, 100_000, 1_000_000, 10_000_000), 0.3),
+    "full": Profile((SCALAR, 1_000, 10_000, 100_000, 1_000_000, 10_000_000), 0.1),
 }
 
 
