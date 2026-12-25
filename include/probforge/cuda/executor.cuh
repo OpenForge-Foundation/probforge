@@ -114,14 +114,7 @@ namespace probforge::cuda {
         cudaMemcpyAsync(dev_in.d_ptr, host_in.h_ptr, inputSize, cudaMemcpyHostToDevice, simple_stream);
 
         // Computation
-        static int threads = 0;
-        if (threads == 0) {
-            int minGridSize;
-            if (cudaOccupancyMaxPotentialBlockSize(&minGridSize, &threads, kernel) != cudaSuccess) {
-                // cudaOccupancyMaxPotentialBlockSize writes computed threads to the passed reference
-                threads = 256;
-            }
-        }
+        constexpr int threads = 256;
         int blocks = (n + threads - 1) / threads;
         kernel<<<blocks, threads, 0, simple_stream>>>(dev_in.d_ptr, dev_out.d_ptr, n, args..., 0); // Pass offset as 0
 
@@ -151,19 +144,11 @@ namespace probforge::cuda {
 
         const int chunkSize = (n + STREAM_COUNT - 1) / STREAM_COUNT;
 
-        static int threads = 0;
-        if (threads == 0) {
-            int minGridSize;
-            if (cudaOccupancyMaxPotentialBlockSize(&minGridSize, &threads, kernel) != cudaSuccess) {
-                threads = 256;
-            }
-        }
-
         for (int i = 0; i < STREAM_COUNT; i++) {
             const int offset = i * chunkSize;
             const int currentChunkSize = std::min(chunkSize, n - offset);
             if (currentChunkSize <= 0) break;
-
+            constexpr int threads = 256;
             const int blocks = (currentChunkSize + threads - 1) / threads;
 
             // Stage this chunk into pinned memory before handing it to the async copy
