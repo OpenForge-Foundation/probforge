@@ -898,7 +898,7 @@ class Uniform:
             Examples
             --------
             >>> Uniform._cdf_cuda([0, 0.5, 1], 0, 1)
-            array([0., 0.5, 1.])
+            array([0. , 0.5, 1. ])
             """
 
             cls._validate_params(a=a, b=b)
@@ -931,7 +931,7 @@ class Uniform:
             Examples
             --------
             >>> Uniform._mgf_cuda([0, 0.5, 1], 0, 1)
-            array([1., 1.29744254, 1.71828183])
+            array([1.        , 1.29744254, 1.71828183])
             """
 
             cls._validate_params(a=a, b=b)
@@ -964,7 +964,7 @@ class Uniform:
             Examples
             --------
             >>> Uniform._cgf_cuda([0, 0.5, 1], 0, 1)
-            array([0., 0.26009475, 0.54132485])
+            array([0.        , 0.26039505, 0.54132485])
             """
 
             cls._validate_params(a=a, b=b)

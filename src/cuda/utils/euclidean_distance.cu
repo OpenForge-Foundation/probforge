@@ -37,6 +37,24 @@ namespace probforge::cuda::utils {
             sum_sq += diff * diff;
         }
 
+        // Only squaring can leave the range of a double, so redo those cases scaled.
+        if (sum_sq < 1e-280 || isinf(sum_sq)) {
+            double scale = 0.0;
+            for (int i = 0; i < n; ++i) scale = fmax(scale, fabs(x_input[start + i] - y_input[start + i]));
+            if (scale == 0.0 || isinf(scale)) {
+                output[actual_b] = scale;
+                return;
+            }
+
+            sum_sq = 0.0;
+            for (int i = 0; i < n; ++i) {
+                const double diff = (x_input[start + i] - y_input[start + i]) / scale;
+                sum_sq += diff * diff;
+            }
+            output[actual_b] = scale * sqrt(sum_sq);
+            return;
+        }
+
         output[actual_b] = sqrt(sum_sq);
     }
 

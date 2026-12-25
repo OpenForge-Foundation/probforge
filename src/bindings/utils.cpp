@@ -82,6 +82,6 @@ void bind_utils(py::module_ &m) {
     m.def("manhattan_distance_cuda", &probforge::math::manhattan_distance_cuda_wrapper, py::arg("x"), py::arg("y"),
           R"pbdoc(Batch compute manhattan distance using CUDA (GPU))pbdoc");
     m.def("cosine_similarity_cuda", &probforge::math::cosine_similarity_cuda_wrapper, py::arg("x"), py::arg("y"),
-          R"pbdoc(Batch compute manhattan distance using CUDA (GPU))pbdoc");
+          R"pbdoc(Batch compute cosine similarity using CUDA (GPU))pbdoc");
 #endif
 }

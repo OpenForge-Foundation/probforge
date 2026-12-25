@@ -5,6 +5,7 @@
 #include <cuda_runtime.h>
 #include <stdexcept>
 #include <string>
+#include "poisson_device.cuh"
 #include "probforge/cuda/executor.cuh"
 #include "probforge/cuda/poisson.cuh"
 #include "probforge/math/constants.h"
@@ -17,7 +18,7 @@ namespace probforge::cuda::poisson {
         int global_idx = idx + offset;
 
         if (idx < n) {
-            double x_val = x[idx] + stepSize * global_idx;
+            double x_val = x[idx] + static_cast<double>(stepSize) * global_idx;
 
             if (!isfinite(x_val) || !isfinite(lambda) || lambda <= 0.0) {
                 output[idx] = nan("");
@@ -29,8 +30,7 @@ namespace probforge::cuda::poisson {
                 return;
             }
 
-            const double log_p = x_val * log(lambda) - lambda - lgamma(x_val + 1);
-            output[idx] = exp(log_p);
+            output[idx] = pmf(x_val, lambda);
         }
     }
 

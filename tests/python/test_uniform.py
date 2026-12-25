@@ -404,3 +404,11 @@ def test_rejects_bounds_whose_width_overflows():
 def test_mean_does_not_overflow():
     """a + b exceeds the double range here, though the mean between them does not."""
     assert Uniform(1.5e308, 1.7e308).mean() == pytest.approx(1.6e308, rel=1e-15, abs=0.0)
+
+
+@pytest.mark.skipif(not Uniform.is_cuda_available(), reason="needs a CUDA build and device")
+def test_cuda_cgf_matches_cpu():
+    """The kernels kept the form that cancels near 0 and overflows for large t."""
+    t = np.array([0.0, 1e-300, -1e-14, 1e-3, -2.0, 900.0, -1e6])
+    want = [Uniform._cgf_scalar(v, -1.0, 2.5) for v in t]
+    assert Uniform._cgf_cuda(t, -1.0, 2.5).tolist() == pytest.approx(want, rel=1e-13, abs=0.0)

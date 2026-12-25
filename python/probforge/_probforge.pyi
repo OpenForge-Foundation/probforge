@@ -186,7 +186,7 @@ def cosine_similarity(x: collections.abc.Sequence[typing.SupportsFloat | typing.
     """
 def cosine_similarity_cuda(x: typing.Annotated[numpy.typing.ArrayLike, numpy.float64], y: typing.Annotated[numpy.typing.ArrayLike, numpy.float64]) -> numpy.typing.NDArray[numpy.float64]:
     """
-    Batch compute manhattan distance using CUDA (GPU)
+    Batch compute cosine similarity using CUDA (GPU)
     """
 def covariance(mean_x: typing.SupportsFloat | typing.SupportsIndex, mean_y: typing.SupportsFloat | typing.SupportsIndex, E_xy: typing.SupportsFloat | typing.SupportsIndex) -> float:
     """

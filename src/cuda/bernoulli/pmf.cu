@@ -17,7 +17,7 @@ namespace probforge::cuda::bernoulli {
         int global_idx = idx + offset;
 
         if (idx < n) {
-            int k_val = k[idx] + stepSize * global_idx;
+            const long long k_val = k[idx] + static_cast<long long>(stepSize) * global_idx;
 
             if (!isfinite(p) || p < 0.0 || p > 1.0) {
                 output[idx] = nan("");

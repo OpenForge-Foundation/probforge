@@ -17,14 +17,20 @@ namespace probforge::cuda::bernoulli {
         int global_idx = idx + offset;
 
         if (idx < n) {
-            double t_val = t[idx] + stepSize * global_idx;
+            double t_val = t[idx] + static_cast<double>(stepSize) * global_idx;
 
             if (!isfinite(t_val) || !isfinite(p) || p < 0.0 || p > 1.0) {
                 output[idx] = nan("");
                 return;
             }
 
-            output[idx] = std::log((1.0 - p) + p * std::exp(t_val));
+            // The same split as the CPU: the log of the MGF overflows for large t and cancels near 0.
+            if (t_val > 700.0) {
+                output[idx] = t_val + log(p + (1.0 - p) * exp(-t_val));
+                return;
+            }
+            const double shift = p * expm1(t_val);
+            output[idx] = (shift > -0.5) ? log1p(shift) : log((1.0 - p) + p * exp(t_val));
         }
     }
 

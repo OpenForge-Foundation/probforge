@@ -24,7 +24,7 @@ namespace probforge::cuda::exponential {
                 return;
             }
 
-            output[idx] = log(lambda) - log(lambda - t_val);
+            output[idx] = -log1p(-t_val / lambda);
         }
     }
 

@@ -113,6 +113,15 @@ call in `CMakeLists.txt`.
   `get_cuda_threshold` raised `KeyError` instead of the documented `ValueError`.
 - Forked processes inherited the parent's random state, so `multiprocessing` workers on Linux all drew the
   same samples. Each child now reseeds itself from entropy, as Python's own `random` does.
+- The CUDA distance functions read every array as if it were packed in C order. Fortran-ordered, transposed
+  and sliced arrays gave wrong distances, and a reversed view such as `x[::-1]` read outside the array.
+- A failed copy, launch or synchronization on the GPU was never reported, so the call returned uninitialized
+  memory as its result. It now raises. Inputs too large for the kernels' 32-bit indices are refused.
+- The CUDA Poisson CDF converted its argument to `int` and summed up from 0, a loop that could not end at
+  2^31 - 1. It now sums outward from its argument, with an asymptotic form past 1e5.
+- The CUDA uniform MGF and CGF, Bernoulli, exponential and Poisson CGFs, cosine similarity and Euclidean
+  distance had the cancellation and overflow problems described above, and an integer `step_size` could
+  overflow. All of them now match the CPU.
 - `setup.py` no longer hardcodes the `Visual Studio 17 2022` CMake generator. CMake selects the newest
   Visual Studio present, so builds work on machines with a different version installed. Set
   `CMAKE_GENERATOR` to pin one.

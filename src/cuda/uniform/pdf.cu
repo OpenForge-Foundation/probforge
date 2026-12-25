@@ -19,7 +19,7 @@ namespace probforge::cuda::uniform {
         if (idx < n) {
             double x_val = x[idx] + stepSize * global_idx;
 
-            if (!isfinite(x_val) || !isfinite(a) || !isfinite(b) || a >= b) {
+            if (!isfinite(x_val) || !isfinite(b - a) || a >= b) {
                 output[idx] = nan("");
                 return;
             }

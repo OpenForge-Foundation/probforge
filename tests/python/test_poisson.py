@@ -381,3 +381,13 @@ def test_cgf_keeps_its_digits_for_small_t():
 def test_cdf_is_never_nan_for_extreme_arguments(x, lam, want):
     """Ratios of x to lambda past the double range must still give a probability."""
     assert Poisson(lam).cdf(x) == want
+
+
+@pytest.mark.skipif(not Poisson.is_cuda_available(), reason="needs a CUDA build and device")
+@pytest.mark.parametrize("lam", [0.5, 300.0, 5e3, 1e6, 1e15])
+def test_cuda_matches_cpu(lam):
+    """The CDF kernel cast x to int and summed from 0, which past 2**31 never ended."""
+    rng = np.random.default_rng(0)
+    x = np.concatenate([[0.0, 2147483647.0, 3e9], np.floor(np.abs(rng.normal(lam, math.sqrt(lam), 500)))])
+    assert Poisson._cdf_cuda(x, lam).tolist() == pytest.approx([Poisson._cdf_scalar(v, lam) for v in x], rel=1e-12)
+    assert Poisson._pmf_cuda(x, lam).tolist() == pytest.approx([Poisson._pmf_scalar(v, lam) for v in x], rel=1e-12)
