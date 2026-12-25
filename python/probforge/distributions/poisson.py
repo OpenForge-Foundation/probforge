@@ -107,7 +107,7 @@ class Poisson:
         input_name : str
             Name of the input variable for error messages (`'x'` or `'t'`).
         step_size : float or None, optional
-            Stride for subsampling batch inputs. Must be a real number.
+            Offset added per element of a batch input. Must be a real number.
 
         Returns
         -------
@@ -214,7 +214,7 @@ class Poisson:
             Value(s) at which to evaluate the PMF. Non-integer and negative
             values yield 0.
         step_size : int, optional
-            Stride used to subsample the sequence. Default is 0 (no subsampling).
+            Offset per element: x[i] is evaluated at x[i] + step_size * i. Default is 0.
 
         Returns
         -------
@@ -261,7 +261,7 @@ class Poisson:
         x : float or Sequence[float]
             Value(s) at which to evaluate the CDF.
         step_size : int, optional
-            Stride used to subsample the sequence. Default is 0 (no subsampling).
+            Offset per element: x[i] is evaluated at x[i] + step_size * i. Default is 0.
 
         Returns
         -------
@@ -357,7 +357,7 @@ class Poisson:
         t : float or Sequence[float]
             Point(s) at which to evaluate the MGF.
         step_size : int, optional
-            Stride used to subsample the sequence. Default is 0 (no subsampling).
+            Offset per element: x[i] is evaluated at x[i] + step_size * i. Default is 0.
 
         Returns
         -------
@@ -393,7 +393,7 @@ class Poisson:
         t : float or Sequence[float]
             Point(s) at which to evaluate the CGF.
         step_size : int, optional
-            Stride used to subsample the sequence. Default is 0 (no subsampling).
+            Offset per element: x[i] is evaluated at x[i] + step_size * i. Default is 0.
 
         Returns
         -------
@@ -595,7 +595,7 @@ class Poisson:
         lambda_ : float
             Rate parameter (must be positive and finite).
         step_size : int, optional
-            Stride used to subsample the sequence. Default is 0 (no subsampling).
+            Offset per element: x[i] is evaluated at x[i] + step_size * i. Default is 0.
 
         Returns
         -------
@@ -626,7 +626,7 @@ class Poisson:
         lambda_ : float
             Rate parameter (must be positive and finite).
         step_size : int, optional
-            Stride used to subsample the sequence. Default is 0 (no subsampling).
+            Offset per element: x[i] is evaluated at x[i] + step_size * i. Default is 0.
 
         Returns
         -------
@@ -657,7 +657,7 @@ class Poisson:
         lambda_ : float
             Rate parameter (must be positive and finite).
         step_size : int, optional
-            Stride used to subsample the sequence. Default is 0 (no subsampling).
+            Offset per element: x[i] is evaluated at x[i] + step_size * i. Default is 0.
 
         Returns
         -------
@@ -688,7 +688,7 @@ class Poisson:
         lambda_ : float
             Rate parameter (must be positive and finite).
         step_size : int, optional
-            Stride used to subsample the sequence. Default is 0 (no subsampling).
+            Offset per element: x[i] is evaluated at x[i] + step_size * i. Default is 0.
 
         Returns
         -------
@@ -723,7 +723,7 @@ class Poisson:
             lambda_ : float
                 Rate parameter (must be positive and finite).
             step_size : int, optional
-                Stride used to subsample the sequence. Default is 0 (no subsampling).
+                Offset per element: x[i] is evaluated at x[i] + step_size * i. Default is 0.
 
             Returns
             -------
@@ -757,7 +757,7 @@ class Poisson:
             lambda_ : float
                 Rate parameter (must be positive and finite).
             step_size : int, optional
-                Stride used to subsample the sequence. Default is 0 (no subsampling).
+                Offset per element: x[i] is evaluated at x[i] + step_size * i. Default is 0.
 
             Returns
             -------
@@ -791,7 +791,7 @@ class Poisson:
             lambda_ : float
                 Rate parameter (must be positive and finite).
             step_size : int, optional
-                Stride used to subsample the sequence. Default is 0 (no subsampling).
+                Offset per element: x[i] is evaluated at x[i] + step_size * i. Default is 0.
 
             Returns
             -------
@@ -825,7 +825,7 @@ class Poisson:
             lambda_ : float
                 Rate parameter (must be positive and finite).
             step_size : int, optional
-                Stride used to subsample the sequence. Default is 0 (no subsampling).
+                Offset per element: x[i] is evaluated at x[i] + step_size * i. Default is 0.
 
             Returns
             -------
@@ -859,7 +859,7 @@ class Poisson:
             lambda_ : float
                 Rate parameter (must be positive and finite).
             step_size : int, optional
-                Stride used to subsample the sequence. Default is 0 (no subsampling).
+                Offset per element: x[i] is evaluated at x[i] + step_size * i. Default is 0.
 
             Returns
             -------
@@ -892,7 +892,7 @@ class Poisson:
             lambda_ : float
                 Rate parameter (must be positive and finite).
             step_size : int, optional
-                Stride used to subsample the sequence. Default is 0 (no subsampling).
+                Offset per element: x[i] is evaluated at x[i] + step_size * i. Default is 0.
 
             Returns
             -------
@@ -925,7 +925,7 @@ class Poisson:
             lambda_ : float
                 Rate parameter (must be positive and finite).
             step_size : int, optional
-                Stride used to subsample the sequence. Default is 0 (no subsampling).
+                Offset per element: x[i] is evaluated at x[i] + step_size * i. Default is 0.
 
             Returns
             -------
@@ -958,7 +958,7 @@ class Poisson:
             lambda_ : float
                 Rate parameter (must be positive and finite).
             step_size : int, optional
-                Stride used to subsample the sequence. Default is 0 (no subsampling).
+                Offset per element: x[i] is evaluated at x[i] + step_size * i. Default is 0.
 
             Returns
             -------

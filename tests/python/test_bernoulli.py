@@ -169,3 +169,34 @@ class TestBernoulli:
         else:
             with pytest.raises(RuntimeError):
                 Bernoulli._pmf_cuda(k)
+
+
+def test_cgf_is_finite_where_the_mgf_overflows():
+    """K(t) tends to t + log(p) for large t, but the log of the MGF was inf past t = 709."""
+    assert Bernoulli(0.3).cgf(900.0) == pytest.approx(900.0 + np.log(0.3), rel=1e-14, abs=0.0)
+
+
+@pytest.mark.parametrize("bad", [[0.5, 1.7], [1, 0.5], [float("nan")]])
+@pytest.mark.filterwarnings("ignore:invalid value encountered in cast")
+def test_array_k_rejects_non_integers(bad):
+    """Fractions were silently truncated, so P(X = 1.7) came back as P(X = 1)."""
+    with pytest.raises(TypeError, match="k must be an integer"):
+        Bernoulli(0.3).pmf(bad)
+
+
+def test_array_k_rejects_values_past_32_bits():
+    """2**32 wrapped to 0 in the core and was reported as P(X = 0)."""
+    with pytest.raises(ValueError, match="32-bit"):
+        Bernoulli(0.3).pmf([2 ** 32, 2 ** 32 + 1])
+
+
+def test_large_steps_do_not_wrap():
+    """k + step * i overflowed a 32-bit int and could land back on 0 or 1."""
+    got = Bernoulli(0.3).pmf([0, 0, 0], step_size=2 ** 31 - 1)
+    assert got.tolist() == pytest.approx([0.7, 0.0, 0.0])
+
+
+def test_step_size_must_be_an_integer():
+    """A fractional step was accepted by the check and then failed inside the core."""
+    with pytest.raises(TypeError, match="step_size must be an integer"):
+        Bernoulli(0.3).pmf([0, 1], step_size=0.5)

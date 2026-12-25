@@ -1177,7 +1177,7 @@ class Normal:
             sigma : float
                 Scale parameter (must be positive).
             step_size : float, optional
-                Stride used to subsample the sequence. Default is 0 (no subsampling).
+                Offset per element: x[i] is evaluated at x[i] + step_size * i. Default is 0.
 
             Returns
             -------
@@ -1218,7 +1218,7 @@ class Normal:
             sigma : float
                 Scale parameter (must be positive).
             step_size : float, optional
-                Stride used to subsample the sequence. Default is 0 (no subsampling).
+                Offset per element: x[i] is evaluated at x[i] + step_size * i. Default is 0.
 
             Returns
             -------
@@ -1259,7 +1259,7 @@ class Normal:
             sigma : float
                 Scale parameter (must be positive).
             step_size : float, optional
-                Stride used to subsample the sequence. Default is 0 (no subsampling).
+                Offset per element: x[i] is evaluated at x[i] + step_size * i. Default is 0.
 
             Returns
             -------
@@ -1300,7 +1300,7 @@ class Normal:
             sigma : float
                 Scale parameter (must be positive).
             step_size : float, optional
-                Stride used to subsample the sequence. Default is 0 (no subsampling).
+                Offset per element: x[i] is evaluated at x[i] + step_size * i. Default is 0.
 
             Returns
             -------
@@ -1341,7 +1341,7 @@ class Normal:
             sigma : float
                 Scale parameter (must be positive).
             step_size : float, optional
-                Stride used to subsample the sequence. Default is 0 (no subsampling).
+                Offset per element: x[i] is evaluated at x[i] + step_size * i. Default is 0.
 
             Returns
             -------
