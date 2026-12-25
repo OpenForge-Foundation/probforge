@@ -322,3 +322,11 @@ def test_cdf_over_the_full_int_range():
     """The median of the full int range sits at one half."""
     got = DiscreteUniform(INT_MIN, INT_MAX).cdf(-1)
     assert got == pytest.approx(0.5, rel=1e-15)
+
+
+@pytest.mark.parametrize("t", [900.0, -900.0])
+def test_cgf_is_finite_where_the_mgf_overflows(t):
+    """K(t) tends to t b - log(n) or t a - log(n); the log of the MGF was NaN."""
+    a, b = -3, 9
+    want = (t * b if t > 0 else t * a) - math.log(b - a + 1)
+    assert DiscreteUniform(a, b).cgf(t) == pytest.approx(want, rel=1e-14, abs=0.0)

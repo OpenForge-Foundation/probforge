@@ -1,6 +1,7 @@
 """Numeric tests for the Binomial distribution against closed-form references."""
 
 import math
+from fractions import Fraction
 
 import pytest
 
@@ -297,3 +298,20 @@ def test_sample_is_deterministic_at_the_boundaries():
 def test_slots_prevent_dynamic_attributes():
     with pytest.raises(AttributeError):
         Binomial(10, 0.3).extra = 123
+
+
+def test_cgf_is_finite_where_the_mgf_overflows():
+    """K(t) tends to n (t + log p) for large t, but was inf past t = 709."""
+    assert Binomial(10, 0.3).cgf_scalar(900.0) == pytest.approx(10 * (900.0 + math.log(0.3)), rel=1e-14, abs=0.0)
+
+
+def test_cdf_returns_promptly_for_huge_n():
+    """This summed a billion terms while holding the GIL; half the mass is below n/2."""
+    assert Binomial(2 * 10 ** 9 + 1, 0.5).cdf_scalar(10 ** 9) == pytest.approx(0.5, rel=1e-9, abs=0.0)
+
+
+def test_pmf_keeps_its_digits_for_large_n():
+    """Checked against exact integers; differencing lgamma values lost six digits by n = 1e5."""
+    n = 100_000
+    want = float(Fraction(math.comb(n, n // 2), 2 ** n))
+    assert Binomial(n, 0.5).pmf_scalar(n // 2) == pytest.approx(want, rel=1e-13, abs=0.0)

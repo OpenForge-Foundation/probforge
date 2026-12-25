@@ -15,6 +15,7 @@
 #define POISSON_H
 
 #include <cstddef> // size_t
+#include <cstdint>
 
 namespace probforge::math {
     /**
@@ -45,7 +46,7 @@ namespace probforge::math {
     double poisson_cgf_scalar(double t, double lambda);
 
     /** @brief One draw from Poisson(lambda). */
-    int poisson_sample(double lambda);
+    std::int64_t poisson_sample(double lambda);
 
     /// @name Batch forms
     /// Write @p n values each, evaluating at `x_data[i] + stepSize * i`.

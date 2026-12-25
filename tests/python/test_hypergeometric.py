@@ -573,3 +573,28 @@ def test_exported_from_the_package_root():
     import probforge
     assert probforge.Hypergeometric is Hypergeometric
     assert "Hypergeometric" in probforge.__all__
+
+
+@pytest.mark.parametrize("k, N, K, n", [(1000, 4000, 2000, 2000), (1015, 4000, 2000, 2000), (520, 5000, 2600, 1000)])
+def test_cdf_survives_an_underflowing_first_term(k, N, K, n):
+    """
+    The sum started at the bottom of the support, where P underflows to 0 for
+    large populations, and so reported 0 near the median. Checked in exact integers.
+    """
+    lo, _ = exact_support(N, K, n)
+    total = sum(math.comb(K, j) * math.comb(N - K, n - j) for j in range(lo, k + 1))
+    want = float(Fraction(total, math.comb(N, n)))
+    assert Hypergeometric(N, K, n).cdf_scalar(k) == pytest.approx(want, rel=1e-12, abs=0.0)
+
+
+def test_large_populations_return_promptly():
+    """The CDF and CGF walked the whole support, two billion terms, while holding the GIL."""
+    h = Hypergeometric(2 * 10 ** 9, 10 ** 9, 10 ** 9)
+    assert h.cdf_scalar(5 * 10 ** 8) == pytest.approx(0.5 + 0.5 * h.pmf_scalar(5 * 10 ** 8), rel=1e-9, abs=0.0)
+    assert 0.1 * h.mean() < h.cgf_scalar(0.1) < 0.1 * 10 ** 9
+
+
+def test_cgf_keeps_its_digits_for_small_t():
+    """K(t) is t E[X] to first order; taking the log of a sum near 1 lost 14 of 16 digits."""
+    h = Hypergeometric(50, 20, 15)
+    assert h.cgf_scalar(1e-14) == pytest.approx(6e-14, rel=1e-12, abs=0.0)

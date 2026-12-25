@@ -103,12 +103,14 @@ add_library(probforge_core STATIC
         src/api/discrete_uniform.cpp
         src/api/uniform.cpp
         src/api/geometric.cpp
+        src/api/hypergeometric.cpp
         src/api/negative_binomial.cpp
         src/api/gamma.cpp
         src/api/beta.cpp
         src/api/chi_square.cpp
         src/api/utils.cpp
 
+        src/math/special.cpp
         src/math/rng.cpp
         src/math/normal.cpp
         src/math/exponential.cpp

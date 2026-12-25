@@ -45,7 +45,7 @@ class Beta:
     works for a bounded discrete support does not apply to a continuous one.
 
     The CDF is the regularized incomplete beta function, evaluated by a
-    continued fraction, so it is accurate to roughly 1e-12 rather than to
+    continued fraction, so it is accurate to roughly 1e-13 rather than to
     machine epsilon.
 
     This class is scalar-only; there is no batch or CUDA path for it yet.
@@ -171,7 +171,7 @@ class Beta:
 
         Notes
         -----
-        Evaluated iteratively, so it is accurate to roughly 1e-12 rather than to
+        Evaluated iteratively, so it is accurate to roughly 1e-13 rather than to
         machine epsilon.
         """
         self._validate_inputs(x=x)
@@ -295,7 +295,7 @@ class Beta:
 
         Notes
         -----
-        Evaluated iteratively, so it is accurate to roughly 1e-12 rather than to
+        Evaluated iteratively, so it is accurate to roughly 1e-13 rather than to
         machine epsilon.
         Parameters are validated on every call, so this form is slower than
         building an instance when evaluating repeatedly.

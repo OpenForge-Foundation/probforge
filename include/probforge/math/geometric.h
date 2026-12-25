@@ -14,6 +14,8 @@
 #ifndef GEOMETRIC_H
 #define GEOMETRIC_H
 
+#include <cstdint>
+
 namespace probforge::math {
     /** @brief P(X = k) = p (1 - p)^(k-1). */
     double geometric_pmf_scalar(int k, double p);
@@ -37,7 +39,7 @@ namespace probforge::math {
     double geometric_cgf_scalar(double t, double p);
 
     /** @brief One draw: the index of the first success. */
-    int geometric_sample(double p);
+    std::int64_t geometric_sample(double p);
 } // namespace probforge::math
 
 #endif // GEOMETRIC_H

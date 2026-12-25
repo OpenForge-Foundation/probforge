@@ -62,7 +62,7 @@ void bind_utils(py::module_ &m) {
     m.def("log_gamma", &probforge::math::log_gamma, py::arg("x"), R"pbdoc(Compute logarithm of Gamma function)pbdoc");
 
     m.def("binomial", &probforge::math::binomial, py::arg("n"), py::arg("a"), py::arg("b"),
-          R"pbdoc(Compute binomial probability term)pbdoc");
+          R"pbdoc(Compute (a + b)^n, the sum of the binomial expansion)pbdoc");
 
     // Batch Functions
     m.def("sigmoid_cpu", &probforge::math::sigmoid_cpu_wrapper, py::arg("x"),

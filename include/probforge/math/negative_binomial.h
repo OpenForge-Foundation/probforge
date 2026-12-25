@@ -15,6 +15,8 @@
 #ifndef NEGATIVE_BINOMIAL_H
 #define NEGATIVE_BINOMIAL_H
 
+#include <cstdint>
+
 namespace probforge::math {
     /**
      * @brief P(X = k).
@@ -48,7 +50,7 @@ namespace probforge::math {
     double negative_binomial_cgf_scalar(double t, int r, double p);
 
     /** @brief One draw: the number of failures before the r-th success. */
-    int negative_binomial_sample(int r, double p);
+    std::int64_t negative_binomial_sample(int r, double p);
 } // namespace probforge::math
 
 #endif // NEGATIVE_BINOMIAL_H

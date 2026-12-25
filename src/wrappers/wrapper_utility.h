@@ -4,6 +4,7 @@
 #include <cstddef> // size_t
 #include <pybind11/numpy.h>
 #include <stdexcept> // std::runtime_error
+#include <string>
 #include <utility> // std::forward
 #include <vector>
 
@@ -14,18 +15,27 @@
 namespace py = pybind11;
 
 namespace probforge::wrapper {
-    // Runs a CPU batch function over a 1-D contiguous numpy array: validates the
-    // input, allocates a same-length output, and releases the GIL for the loop.
+    // The batch loops index raw memory, so a strided, reversed or Fortran-ordered
+    // array has to be copied into C order first. One already in order is not copied.
+    template<typename T>
+    using ContiguousArray = py::array_t<T, py::array::c_style | py::array::forcecast>;
+
+    template<typename T>
+    ContiguousArray<T> as_contiguous(const py::array_t<T>& input, const py::ssize_t dims) {
+        if (input.ndim() != dims) {
+            throw py::value_error("Input array must be " + std::to_string(dims) + "-dimensional");
+        }
+        auto contiguous = ContiguousArray<T>::ensure(input);
+        if (!contiguous) throw py::error_already_set();
+        return contiguous;
+    }
+
+    // Runs a CPU batch function over a 1-D numpy array: validates the input,
+    // allocates a same-length output, and releases the GIL for the loop.
     template<typename InputT, typename OutputT, typename BatchFn, typename... Args>
     py::array_t<OutputT> run_cpu_wrapper(BatchFn fn, const py::array_t<InputT>& input, Args&&... args) {
-        const auto buf = input.request();
-
-        if (buf.ndim != 1) {
-            throw std::runtime_error("Input array must be 1-dimensional");
-        }
-        if (buf.strides[0] != static_cast<size_t>(sizeof(InputT))) {
-            throw std::runtime_error("Input array must be contiguous");
-        }
+        const auto contiguous = as_contiguous(input, 1);
+        const auto buf = contiguous.request();
 
         auto result = py::array_t<OutputT>(buf.size);
         const auto result_buf = result.request();

@@ -379,3 +379,28 @@ def test_mgf_does_not_cancel_for_small_t(t, a, b):
     got = Uniform(a, b).mgf(t)
     want = (math.expm1(b * t) - math.expm1(a * t)) / (t * (b - a))
     assert got == pytest.approx(want, rel=1e-15)
+
+
+@pytest.mark.parametrize("t", [900.0, -900.0, 1e6])
+def test_cgf_is_finite_where_the_mgf_overflows(t):
+    """K(t) grows linearly, but taking the log of the MGF gave inf or NaN here."""
+    a, b = -1.0, 2.5
+    want = (t * b if t > 0 else t * a) - math.log(abs(t) * (b - a))
+    assert Uniform(a, b).cgf(t) == pytest.approx(want, rel=1e-14, abs=0.0)
+
+
+@pytest.mark.parametrize("t", [1e-300, 1e-14, -1e-9])
+def test_cgf_keeps_its_digits_for_small_t(t):
+    """K(t) is t (a + b) / 2 to first order; subtracting the exponentials cancelled to 0 or NaN."""
+    assert Uniform(-1.0, 2.5).cgf(t) == pytest.approx(0.75 * t, rel=1e-8, abs=0.0)
+
+
+def test_rejects_bounds_whose_width_overflows():
+    """b - a must be finite: the CDF was 0 everywhere and every sample was inf."""
+    with pytest.raises(ValueError, match="b - a must be finite"):
+        Uniform(-1e308, 1e308)
+
+
+def test_mean_does_not_overflow():
+    """a + b exceeds the double range here, though the mean between them does not."""
+    assert Uniform(1.5e308, 1.7e308).mean() == pytest.approx(1.6e308, rel=1e-15, abs=0.0)

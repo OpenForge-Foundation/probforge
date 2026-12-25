@@ -81,6 +81,38 @@ call in `CMakeLists.txt`.
 - `normal_cdf` lost all relative precision in the lower tail: Phi(-8) was off by 1.8%, and Phi(-10)
   returned exactly 0 instead of 7.6e-24. `exponential_cdf` did the same for small arguments,
   returning 0 at x = 1e-17. Both now use `erfc` and `expm1` respectively, on the CPU and GPU paths.
+- `gamma_cdf_scalar`, `chi_square_cdf_scalar` and `beta_cdf_scalar` returned a truncated sum for large
+  shapes: Gamma(1e6).cdf(1e6) was off by 25%, and Gamma(1e9).cdf(1e9) gave 0.0126 against a true 0.5000.
+  They now run to convergence, with an asymptotic form for gamma shapes of 1e8 and up.
+- `hypergeometric_cdf_scalar` returned 0 whenever the first term of its support underflowed, which is most
+  populations past a few thousand. It now sums outward from its argument.
+- These held the GIL for minutes or never returned, and now take under a millisecond: the binomial, negative
+  binomial and Poisson CDFs near a large mean, the hypergeometric CDF and MGF for large populations,
+  `binomial(n, a, b)` for large n, and `negative_binomial_sample` and `poisson_sample` for large means.
+- `geometric_sample`, `negative_binomial_sample` and `poisson_sample` returned wrapped, often negative
+  counts past 2^31. They now return 64-bit integers.
+- `beta_sample` returned `nan` for small shapes (23% of draws at alpha = beta = 0.001), where both of its
+  Gamma draws underflow.
+- The CGF of both uniform distributions, the Bernoulli and the binomial returned `inf` or `nan` once the MGF
+  overflowed, and every CGF except the gamma and normal lost most of its digits for t near 0.
+- The Poisson, binomial, negative binomial, hypergeometric and gamma densities lost digits as their
+  parameters grew, from subtracting `lgamma` values: up to 5e-9 relative at 1e6. They now use Loader's
+  method, and stayed within 5e-12 of 50-digit arithmetic for parameters up to 1e9.
+- `Bernoulli.pmf` and `Bernoulli.cdf` truncated non-integer arrays, so 1.7 was treated as 1, and wrapped
+  values past 32 bits. Both now raise. A large `step_size` could also wrap back onto 0 or 1.
+- `NegativeBinomial` accepted p = 0, after which every method returned `nan`, and `Uniform` accepted bounds
+  whose width overflows, after which every sample was `inf`. Both now raise `ValueError`.
+- `Utils.choose` returned `inf` for some coefficients that fit in a double, such as C(1023, 511).
+- `Utils.euclidean_distance` and `Utils.cosine_similarity` overflowed or underflowed for values beyond about
+  1e154 or below 1e-154, and cosine similarity could land just outside [-1, 1].
+- `Utils.bayes_rule` and `Utils.law_of_total_probability` could return a "probability" above 1 for
+  inconsistent inputs. They now return `nan`.
+- `Utils.sigmoid_cpu` and `Utils.logit_cpu` refused strided and reversed views such as `x[::2]`.
+- `import probforge` failed if `config.json` held valid JSON that was not the expected shape, or if there was
+  no home directory. Bad entries are now ignored. `set_cuda_threshold` also accepted `nan`, and
+  `get_cuda_threshold` raised `KeyError` instead of the documented `ValueError`.
+- Forked processes inherited the parent's random state, so `multiprocessing` workers on Linux all drew the
+  same samples. Each child now reseeds itself from entropy, as Python's own `random` does.
 - `setup.py` no longer hardcodes the `Visual Studio 17 2022` CMake generator. CMake selects the newest
   Visual Studio present, so builds work on machines with a different version installed. Set
   `CMAKE_GENERATOR` to pin one.
@@ -93,8 +125,8 @@ call in `CMakeLists.txt`.
   `successes` and `draws` rather than following SciPy's `hypergeom(M, n, N)`, whose ordering is easy
   to transpose silently. Provides `logpmf_scalar`, `pmf_scalar`, `cdf_scalar`, `support`, `mean`,
   `variance`, `stddev`, `mgf_scalar`, `cgf_scalar` and `sample`. The MGF has no elementary closed
-  form, so it is accumulated over the finite support by log-sum-exp, which keeps the CGF finite where
-  the MGF overflows. CPU only; there is no CUDA path for it yet.
+  form, so it is summed over the finite support in a way that keeps the CGF finite where the MGF
+  overflows. CPU only; there is no CUDA path for it yet.
 - `probforge.seed(value)` and `probforge.seed_from_entropy()`, with C++ equivalents `seed_rng` and
   `seed_rng_from_entropy` in `probforge/math/rng.h`. Every sampler now draws from one shared thread-local
   Mersenne Twister, seeded through `std::seed_seq`, and any signed 64-bit value is accepted. A seed
@@ -121,7 +153,7 @@ call in `CMakeLists.txt`.
 - **Renamed from `fastdist` to `probforge`.** The old name belongs to an unrelated project on PyPI, so
   this one could not be published under it. The rename is total: the Python package, the `_probforge`
   extension module, the `probforge::math` C++ namespace, the `include/probforge/` header tree, the
-  `PROBFORGE_*` macros and CMake targets. The project now lives under the OpenForge Foundation at
+  `PROBFORGE_*` macros, CMake targets, and the C API prefix, which is `pf_` instead of `fd_`. The project now lives under the OpenForge Foundation at
   https://github.com/OpenForge-Foundation/probforge.
 
   There is no compatibility shim: `import fastdist` will not work. Since nothing was ever published
@@ -136,6 +168,10 @@ call in `CMakeLists.txt`.
   Its annotation previously advertised sequences, which never worked.
 - Annotations use `typing.SupportsFloat` rather than `numbers.Real`, which mypy cannot check, so correct
   code such as `Normal(0.0, 1.0)` no longer reports errors. The package now type-checks cleanly.
+- The C API spells `pf_discrete_uniform_cdf`, `pf_geometric_cdf` and `pf_poisson_cdf` correctly (they ended in
+  `_cmf`), and now covers the hypergeometric distribution.
+- The incomplete gamma and beta functions, previously adapted from *Numerical Recipes*, whose license does not
+  allow redistribution, are reimplemented from the formulas in the NIST DLMF.
 - The `exponential` and `poisson` bindings name their rate keyword `lambda_`. The old name, `lambda`, is a
   Python keyword and could never be passed by name.
 - The sampling tests are seeded and deterministic, with tolerances at about 5× the estimator's standard
@@ -156,8 +192,6 @@ call in `CMakeLists.txt`.
 
 - Sampling draws one variate per call, which makes bulk generation 30–100x slower than numpy. There is no
   batch sampling entry point yet.
-- The gamma CDF's iteration ceiling covers shape parameters up to roughly 20000. Beyond that the result
-  degrades without warning.
 - The `*_cpu` bindings do not expose the `step_size` default that the C++ headers declare, and `step_size`
   is a `double` for the continuous distributions but an `int` for the discrete ones.
 - CI compiles the CUDA backend (on Linux, in the type-stub job) but has no GPU runner, so the CUDA

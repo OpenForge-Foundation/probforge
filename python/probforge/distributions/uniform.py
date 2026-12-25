@@ -186,7 +186,8 @@ class Uniform:
         TypeError
             If `a` or `b` is not a real number.
         ValueError
-            If `a` or `b` is not finite, or both are provided and `a >= b`.
+            If `a` or `b` is not finite, or both are provided and `a >= b` or
+            `b - a` overflows.
         """
 
         if a is not None and not isinstance(a, Real):
@@ -199,6 +200,8 @@ class Uniform:
             raise ValueError("b must be finite")
         if a is not None and b is not None and a >= b:
             raise ValueError("a must be less than b")
+        if a is not None and b is not None and not math.isfinite(float(b) - float(a)):
+            raise ValueError("b - a must be finite")
 
     @staticmethod
     def _validate_inputs(_input: Union[SupportsFloat, ArrayLike], input_name: str, step_size: Union[SupportsFloat, None] = None) -> \
@@ -984,7 +987,7 @@ class Uniform:
             b : float
                 Upper bound (must exceed `a`).
             step_size : float, optional
-                Stride used to subsample the sequence. Default is 0 (no subsampling).
+                Offset per element: x[i] is evaluated at x[i] + step_size * i. Default is 0.
 
             Returns
             -------
@@ -1025,7 +1028,7 @@ class Uniform:
             b : float
                 Upper bound (must exceed `a`).
             step_size : float, optional
-                Stride used to subsample the sequence. Default is 0 (no subsampling).
+                Offset per element: x[i] is evaluated at x[i] + step_size * i. Default is 0.
 
             Returns
             -------
@@ -1066,7 +1069,7 @@ class Uniform:
             b : float
                 Upper bound (must exceed `a`).
             step_size : float, optional
-                Stride used to subsample the sequence. Default is 0 (no subsampling).
+                Offset per element: x[i] is evaluated at x[i] + step_size * i. Default is 0.
 
             Returns
             -------
@@ -1107,7 +1110,7 @@ class Uniform:
             b : float
                 Upper bound (must exceed `a`).
             step_size : float, optional
-                Stride used to subsample the sequence. Default is 0 (no subsampling).
+                Offset per element: x[i] is evaluated at x[i] + step_size * i. Default is 0.
 
             Returns
             -------

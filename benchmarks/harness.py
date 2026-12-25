@@ -99,7 +99,7 @@ def measure(
     inner: int = 1,
 ) -> Result:
     """Time one case against an optional baseline and check they agree."""
-    fd_s, fd_noise = _time_one(probforge_fn, repeat, inner)
+    pf_s, pf_noise = _time_one(probforge_fn, repeat, inner)
 
     base_s = base_noise = max_abs_diff = None
     if baseline_fn is not None:
@@ -114,10 +114,10 @@ def measure(
         group=group,
         case=case,
         n=n,
-        probforge_s=fd_s,
+        probforge_s=pf_s,
         baseline_s=base_s,
         baseline_name=baseline_name,
-        probforge_noise_pct=fd_noise,
+        probforge_noise_pct=pf_noise,
         baseline_noise_pct=base_noise,
         max_abs_diff=max_abs_diff,
     )

@@ -98,7 +98,7 @@ def beta_variance(alpha: typing.SupportsFloat | typing.SupportsIndex, beta: typi
     """
 def binomial(n: typing.SupportsInt | typing.SupportsIndex, a: typing.SupportsFloat | typing.SupportsIndex, b: typing.SupportsFloat | typing.SupportsIndex) -> float:
     """
-    Compute binomial probability term
+    Compute (a + b)^n, the sum of the binomial expansion
     """
 def binomial_cdf_scalar(x: typing.SupportsInt | typing.SupportsIndex, n: typing.SupportsInt | typing.SupportsIndex, p: typing.SupportsFloat | typing.SupportsIndex) -> float:
     """

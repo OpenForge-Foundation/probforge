@@ -2,24 +2,22 @@
 #include <algorithm>
 #include <cmath>
 #include <limits>
+#include <probforge/math/bernoulli.h>
 #include <probforge/math/binomial.h>
 #include <probforge/math/rng.h>
 #include <random>
+#include "special.h"
 
 namespace probforge::math {
 
-    // Log space: C(n, x) overflows from factorials past n = 170.
     double binomial_logpmf_scalar(const int x, const int n, const double p) {
         if (!std::isfinite(p) || p < 0.0 || p > 1.0 || n < 0) {
             return std::numeric_limits<double>::quiet_NaN();
         }
 
         if (x < 0 || x > n) return -std::numeric_limits<double>::infinity();
-        if (p == 0.0) return (x == 0 ? 0.0 : -std::numeric_limits<double>::infinity());
-        if (p == 1.0) return (x == n ? 0.0 : -std::numeric_limits<double>::infinity());
 
-        const double log_coeff = std::lgamma(n + 1.0) - std::lgamma(x + 1.0) - std::lgamma(n - x + 1.0);
-        return log_coeff + x * std::log(p) + (n - x) * std::log1p(-p);
+        return detail::log_binomial_kernel(x, n - x, p, 1.0 - p);
     }
 
     double binomial_pmf_scalar(const int x, const int n, const double p) {
@@ -39,7 +37,7 @@ namespace probforge::math {
 
         // P(k) = P(k-1) * ((n-k+1) / k) * (p / (1-p)), so the sum costs one exp.
         // P(0) = (1-p)^n underflows for large n, which would collapse the whole
-        // recurrence; fall back to per-term log-space evaluation there.
+        // recurrence; there the CDF is the incomplete beta I_(1-p)(n-x, x+1).
         const double log_p0 = static_cast<double>(n) * std::log1p(-p);
         constexpr double MIN_RECURRENCE_LOG = -700.0;
 
@@ -61,13 +59,7 @@ namespace probforge::math {
             return std::min(sum, 1.0);
         }
 
-        double sum = 0.0;
-        for (int k = 0; k <= x; ++k) {
-            const double next = sum + binomial_pmf_scalar(k, n, p);
-            if (static_cast<double>(k) > mode && next == sum) break;
-            sum = next;
-        }
-        return std::min(sum, 1.0);
+        return detail::incomplete_beta(static_cast<double>(n) - x, x + 1.0, 1.0 - p, p, false);
     }
 
     double binomial_mean(const int n, const double p) {
@@ -96,7 +88,7 @@ namespace probforge::math {
             return std::numeric_limits<double>::quiet_NaN();
         }
 
-        return std::pow((1.0 - p) + p * std::exp(t), n);
+        return std::exp(n * bernoulli_cgf_scalar(t, p));
     }
 
     double binomial_cgf_scalar(const double t, const int n, const double p) {
@@ -104,7 +96,7 @@ namespace probforge::math {
             return std::numeric_limits<double>::quiet_NaN();
         }
 
-        return n * std::log((1.0 - p) + p * std::exp(t));
+        return n * bernoulli_cgf_scalar(t, p);
     }
 
     int binomial_sample(const int n, const double p) {

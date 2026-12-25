@@ -429,3 +429,46 @@ def test_factorial_overflow_boundary():
     assert math.isfinite(Utils.factorial(170))
     assert math.isinf(Utils.factorial(171))
     assert Utils.factorial(20) == pytest.approx(float(math.factorial(20)), rel=1e-15)
+
+
+def test_choose_reaches_the_top_of_the_double_range():
+    """The product overflowed one step before the division brought it back, giving inf."""
+    assert Utils.choose(1023, 511) == pytest.approx(float(math.comb(1023, 511)), rel=1e-12, abs=0.0)
+
+
+def test_binomial_returns_promptly_for_huge_n():
+    """The term-by-term sum was quadratic in n and never came back; (0.5 + 0.5)^n is 1."""
+    assert Utils.binomial(2 ** 32 - 1, 0.5, 0.5) == 1.0
+
+
+@pytest.mark.parametrize("scale", [1e200, 1e-200])
+def test_distances_survive_extreme_magnitudes(scale):
+    """Squaring overflowed to inf or underflowed to 0 although the distance is representable."""
+    assert Utils.euclidean_distance([3 * scale, 0.0], [0.0, 4 * scale]) == pytest.approx(5 * scale, rel=1e-14, abs=0.0)
+    assert Utils.cosine_similarity([scale, scale], [scale, 0.0]) == pytest.approx(math.sqrt(0.5), rel=1e-14, abs=0.0)
+
+
+def test_cosine_similarity_never_leaves_its_range():
+    """Rounding put parallel vectors just past 1, where acos() is NaN."""
+    rng = np.random.default_rng(0)
+    for _ in range(500):
+        x = rng.normal(size=5)
+        assert -1.0 <= Utils.cosine_similarity(x.tolist(), (x * -rng.random()).tolist()) <= 1.0
+
+
+def test_impossible_probabilities_give_nan():
+    """P(B) below P(B|A) P(A), or a partition summing past 1, once returned a "probability" above 1."""
+    assert math.isnan(Utils.bayes_rule(0.9, 0.9, 0.1))
+    assert math.isnan(Utils.law_of_total_probability([0.9, 0.9], [1.0, 1.0]))
+
+
+def test_law_of_total_probability_allows_rounding():
+    """Ten priors of 0.1 sum to just under or over 1, which is still a partition."""
+    assert Utils.law_of_total_probability([0.1] * 10, [1.0] * 10) == pytest.approx(1.0, rel=1e-15, abs=0.0)
+
+
+@pytest.mark.parametrize("view", [np.s_[::2], np.s_[::-1]])
+def test_batch_functions_accept_strided_views(view):
+    """Slices share memory with their base array, and were refused as "not contiguous"."""
+    x = np.linspace(-3.0, 3.0, 12)[view]
+    assert Utils.sigmoid_cpu(x).tolist() == [Utils.sigmoid(v) for v in x]

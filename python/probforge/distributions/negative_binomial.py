@@ -94,8 +94,8 @@ class NegativeBinomial:
                 raise TypeError("p must be a real number")
             if not math.isfinite(p):
                 raise ValueError("p must be finite")
-            if not 0 <= p <= 1:
-                raise ValueError("p must be in [0, 1]")
+            if not 0 < p <= 1:
+                raise ValueError("p must be in (0, 1]")
 
     @staticmethod
     def _validate_inputs(k=None, t=None) -> None:

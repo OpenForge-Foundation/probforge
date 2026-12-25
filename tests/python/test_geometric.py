@@ -286,3 +286,21 @@ def test_cdf_matches_exact_rational_arithmetic():
     exact = 1 - (1 - p) ** k
     got = Geometric(float(p)).cdf_scalar(k)
     assert abs(Fraction(got) - exact) / exact < 1e-15
+
+
+def test_pmf_keeps_its_digits_for_tiny_p():
+    """(1 - p)^(k-1) lost p's low digits when 1 - p was rounded; log1p does not."""
+    p, k = 1e-9, 10 ** 9
+    assert Geometric(p).pmf_scalar(k) == pytest.approx(p * math.exp((k - 1) * math.log1p(-p)), rel=1e-14, abs=0.0)
+
+
+def test_sample_does_not_wrap_for_tiny_p():
+    """Waits past 2**31 trials wrapped negative; the mean here is 1e10."""
+    draws = [Geometric(1e-10).sample() for _ in range(2000)]
+    assert min(draws) >= 1
+    assert sum(draws) / len(draws) == pytest.approx(1e10, rel=0.15, abs=0.0)
+
+
+def test_cgf_keeps_its_digits_for_small_t():
+    """K(t) is t / p to first order, and the direct form cancelled there."""
+    assert Geometric(0.25).cgf_scalar(-1e-14) == pytest.approx(-4e-14, rel=1e-12, abs=0.0)

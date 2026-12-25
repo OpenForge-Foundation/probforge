@@ -100,36 +100,6 @@ def test_pdf_matches_closed_form(x, alpha, theta):
     )
 
 
-@pytest.mark.parametrize("theta", [0.5, 1.0, 3.0])
-@pytest.mark.parametrize("x", [0.25, 1.0, 4.0])
-def test_pdf_with_unit_shape_is_exponential(x, theta):
-    """Gamma(1, th) is Exponential with rate 1/th."""
-    assert Gamma(1.0, theta).pmf_scalar(x) == pytest.approx(
-        math.exp(-x / theta) / theta, **EXACT
-    )
-
-
-@pytest.mark.parametrize("alpha, theta", PARAMS)
-@pytest.mark.parametrize("x", [0.1, 2.0, 15.0])
-def test_pdf_is_non_negative(x, alpha, theta):
-    assert Gamma(alpha, theta).pmf_scalar(x) >= 0.0
-
-
-@pytest.mark.parametrize("theta", [0.5, 1.0, 3.0])
-@pytest.mark.parametrize("x", [0.25, 1.0, 4.0])
-def test_pdf_with_unit_shape_is_exponential(x, theta):
-    """Gamma(1, th) is Exponential with rate 1/th."""
-    assert Gamma(1.0, theta).pmf_scalar(x) == pytest.approx(
-        math.exp(-x / theta) / theta, **EXACT
-    )
-
-
-@pytest.mark.parametrize("alpha, theta", PARAMS)
-@pytest.mark.parametrize("x", [0.1, 2.0, 15.0])
-def test_pdf_is_non_negative(x, alpha, theta):
-    assert Gamma(alpha, theta).pmf_scalar(x) >= 0.0
-
-
 # ---------------------------------------------------------------------------
 # CDF
 #
@@ -148,34 +118,6 @@ def test_pdf_is_non_negative(x, alpha, theta):
 # spanning alpha from 0.01 to 15000: worst absolute error 3.1e-12, nothing
 # outside [0, 1]. These cases stay to hold that fixed.
 # ---------------------------------------------------------------------------
-
-GAMMA_SHAPES = [(0.5, 1.0), (1.0, 1.0), (1.5, 1.0), (2.0, 3.0), (3.0, 1.0), (5.0, 2.0)]
-GAMMA_X = (0.2, 0.8, 1.5, 2.5, 4.0, 10.0, 20.0)
-
-CDF_CASES = [
-    pytest.param(alpha, theta, x)
-    for (alpha, theta) in GAMMA_SHAPES
-    for x in GAMMA_X
-]
-
-
-@pytest.mark.parametrize("alpha, theta, x", CDF_CASES)
-def test_cdf_matches_reference(alpha, theta, x):
-    assert Gamma(alpha, theta).cdf_scalar(x) == pytest.approx(
-        regularized_lower_gamma(alpha, x / theta), **ITERATIVE
-    )
-
-
-@pytest.mark.parametrize("alpha", [200.0, 1000.0, 5000.0])
-def test_cdf_is_accurate_for_large_shape(alpha):
-    """Near x = alpha the series needs ~sqrt(2*alpha*ln(1/EPS)) terms.
-
-    At the old MAX_ITER of 100 it stopped early and returned the truncated sum
-    with no indication anything was wrong.
-    """
-    assert Gamma(alpha, 1.0).cdf_scalar(alpha) == pytest.approx(
-        regularized_lower_gamma(alpha, alpha), **ITERATIVE
-    )
 
 
 @pytest.mark.parametrize("theta", [0.5, 1.0, 3.0])
@@ -204,13 +146,9 @@ def test_pdf_is_non_negative(x, alpha, theta):
 # Gamma(1.5, 1.0).cdf_scalar(2.5) returned 1.000498004. alpha = 1 was correct
 # throughout because that case reduces to the exact exponential form.
 #
-# Separately MAX_ITER was 100, which silently truncated the series near
-# x = alpha for large shapes: alpha = 1000 was wrong by 9e-4, alpha = 10000 by
-# 0.16.
-#
-# Both are fixed. Validated against scipy.special.gammainc over 784 points with
-# alpha from 0.01 to 15000: worst absolute error 3.1e-12, nothing outside
-# [0, 1]. These cases stay to hold that fixed.
+# Separately MAX_ITER was 100 and then 1000, which silently truncated the series
+# near x = alpha for large shapes: alpha = 1000 was wrong by 9e-4 and later
+# alpha = 1e6 by 25%.
 # ---------------------------------------------------------------------------
 
 GAMMA_SHAPES = [(0.5, 1.0), (1.0, 1.0), (1.5, 1.0), (2.0, 3.0), (3.0, 1.0), (5.0, 2.0)]
@@ -232,11 +170,7 @@ def test_cdf_matches_reference(alpha, theta, x):
 
 @pytest.mark.parametrize("alpha", [200.0, 1000.0, 5000.0])
 def test_cdf_is_accurate_for_large_shape(alpha):
-    """Near x = alpha the series needs ~sqrt(2*alpha*ln(1/EPS)) terms.
-
-    At the old MAX_ITER of 100 it stopped early and returned the truncated sum
-    with no indication anything had gone wrong.
-    """
+    """Near x = alpha the series needs about 8 sqrt(alpha) terms, more than the old cap allowed."""
     assert Gamma(alpha, 1.0).cdf_scalar(alpha) == pytest.approx(
         regularized_lower_gamma(alpha, alpha), **ITERATIVE
     )
@@ -427,3 +361,29 @@ def test_cgf_is_log_of_mgf_where_both_are_representable(t, alpha):
     """Switching the CGF to its closed form must not change it where log(MGF) works."""
     dist = Gamma(alpha, 1.0)
     assert dist.cgf_scalar(t) == pytest.approx(math.log(dist.mgf_scalar(t)), rel=1e-14)
+
+
+@pytest.mark.parametrize("alpha, x, want", [
+    (1e6, 1e6, 0.5001329807608087),
+    (9e7, 9e7 - 6 * 9e7 ** 0.5, 9.7914037443e-10),
+    (1e9, 1e9, 0.5000042052208701),
+    (1e9, 1e9 - 4 * 1e9 ** 0.5, 3.1650086457e-05),
+])
+def test_cdf_holds_for_very_large_shapes(alpha, x, want):
+    """The iteration cap once truncated the series here; alpha = 1e9 at its mean gave 0.0126.
+
+    Wanted values come from summing the series in 40-digit arithmetic.
+    """
+    assert Gamma(alpha, 1.0).cdf_scalar(x) == pytest.approx(want, rel=1e-10, abs=0.0)
+
+
+def test_pdf_keeps_its_digits_at_large_shape():
+    """Differencing lgamma values near 1e7 lost nine digits; at x = alpha the PDF has a Stirling form."""
+    alpha = 1e6
+    want = math.exp(-1.0 / (12.0 * alpha)) / math.sqrt(2.0 * math.pi * alpha)
+    assert Gamma(alpha, 1.0).pmf_scalar(alpha) == pytest.approx(want, rel=1e-13, abs=0.0)
+
+
+def test_cdf_below_the_support_is_zero():
+    """Negative x is off the support, so its CDF is 0, as for every other distribution."""
+    assert Gamma(2.0, 1.0).cdf_scalar(-1.0) == 0.0

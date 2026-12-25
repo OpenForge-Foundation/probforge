@@ -5,6 +5,7 @@
 #include <probforge/math/hypergeometric.h>
 #include <probforge/math/rng.h>
 #include <random>
+#include "special.h"
 
 namespace probforge::math {
 
@@ -22,18 +23,51 @@ namespace probforge::math {
         // Largest k with non-zero probability.
         inline int support_max(const int successes, const int draws) { return std::min(draws, successes); }
 
-        // log C(n, r) through lgamma: the factorials overflow past 170, the ratio does not.
-        inline double log_choose(const double n, const double r) {
-            return std::lgamma(n + 1.0) - std::lgamma(r + 1.0) - std::lgamma(n - r + 1.0);
+        // Unvalidated; callers must have checked the parameters and that k is in support.
+        // A ratio of binomial terms at p = n/N, whose powers of p cancel out.
+        double log_pmf_unchecked(const int k, const int population, const int successes, const int draws) {
+            if (population == 0) return 0.0;
+            const int failures = population - successes;
+            const double p = static_cast<double>(draws) / population;
+            const double q = static_cast<double>(population - draws) / population;
+            return detail::log_binomial_kernel(k, successes - k, p, q) +
+                   detail::log_binomial_kernel(draws - k, failures - (draws - k), p, q) -
+                   detail::log_binomial_kernel(draws, population - draws, p, q);
         }
 
-        // Unvalidated; callers must have checked the parameters and that k is in support.
-        inline double log_pmf_unchecked(const int k, const int population, const int successes, const int draws) {
-            const double N = population;
-            const double K = successes;
-            const double n = draws;
-            const double x = k;
-            return log_choose(K, x) + log_choose(N - K, n - x) - log_choose(N, n);
+        // P(k+1) / P(k), which only decreases with k.
+        inline double step_up(const int k, const int population, const int successes, const int draws) {
+            const double unseen_failures = static_cast<double>(population) - successes - draws + k + 1.0;
+            return (static_cast<double>(successes) - k) * (static_cast<double>(draws) - k) /
+                   ((k + 1.0) * unseen_failures);
+        }
+
+        // Sums of e^(tj) P(j) over j <= k and over j >= k, as multiples of the term at k.
+        // Working outward from k cannot underflow, and stops once terms stop mattering.
+        double sum_below(const int k, const int lo, const double t, const int population, const int successes,
+                         const int draws) {
+            double term = 1.0;
+            double sum = 1.0;
+            for (int j = k - 1; j >= lo; --j) {
+                term *= std::exp(-t) / step_up(j, population, successes, draws);
+                const double next = sum + term;
+                if (next == sum) break;
+                sum = next;
+            }
+            return sum;
+        }
+
+        double sum_above(const int k, const int hi, const double t, const int population, const int successes,
+                         const int draws) {
+            double term = 1.0;
+            double sum = 1.0;
+            for (int j = k; j < hi; ++j) {
+                term *= std::exp(t) * step_up(j, population, successes, draws);
+                const double next = sum + term;
+                if (next == sum) break;
+                sum = next;
+            }
+            return sum;
         }
     } // namespace
 
@@ -64,29 +98,16 @@ namespace probforge::math {
         if (k < lo) return 0.0;
         if (k >= hi) return 1.0;
 
-        // P(j) = P(j-1) * ((K-j+1) / j) * ((n-j+1) / (N-K-n+j)), so the sum costs
-        // one exp. It must start at the bottom of the support, not at 0: below it
-        // every term is zero and the recurrence would divide by zero.
-        double term = std::exp(log_pmf_unchecked(lo, population, successes, draws));
-        double sum = term;
-
-        // Terms only shrink past the mode, so one that no longer moves the total
-        // there means every later term is negligible too.
-        const double mode = (static_cast<double>(draws) + 1.0) * (static_cast<double>(successes) + 1.0) /
-                            (static_cast<double>(population) + 2.0);
-
-        for (int j = lo + 1; j <= k; ++j) {
-            const double numerator = static_cast<double>(successes - j + 1) * static_cast<double>(draws - j + 1);
-            const double denominator = static_cast<double>(j) * static_cast<double>(population - successes - draws + j);
-            term *= numerator / denominator;
-
-            const double next = sum + term;
-            if (static_cast<double>(j) > mode && next == sum) break;
-            sum = next;
+        // Sum whichever tail k is in: starting at the bottom of the support instead
+        // underflowed for large populations and reported 0 near the median.
+        if (k <= hypergeometric_mean(population, successes, draws)) {
+            const double tail = std::exp(log_pmf_unchecked(k, population, successes, draws)) *
+                                sum_below(k, lo, 0.0, population, successes, draws);
+            return std::min(tail, 1.0);
         }
-
-        // Accumulated rounding can leave the total a few ULP outside [0, 1].
-        return std::min(std::max(sum, 0.0), 1.0);
+        const double tail = std::exp(log_pmf_unchecked(k + 1, population, successes, draws)) *
+                            sum_above(k + 1, hi, 0.0, population, successes, draws);
+        return std::max(1.0 - tail, 0.0);
     }
 
     double hypergeometric_mean(const int population, const int successes, const int draws) {
@@ -116,30 +137,48 @@ namespace probforge::math {
         return std::sqrt(hypergeometric_variance(population, successes, draws));
     }
 
-    // log-sum-exp over the finite support: factoring out the largest exponent
-    // stops a large t overflowing a term the total would have survived.
+    // Factored around the largest term of e^(tk) P(k), so a large t cannot overflow
+    // the total before its log is taken.
     namespace {
         double log_mgf(const double t, const int population, const int successes, const int draws) {
-            const int lo = support_min(population, successes, draws);
+            if (t == 0.0) return 0.0;
+
             const int hi = support_max(successes, draws);
+            const int lo = support_min(population, successes, draws);
 
-            double max_exponent = -std::numeric_limits<double>::infinity();
-            for (int k = lo; k <= hi; ++k) {
-                const double e = t * static_cast<double>(k) + log_pmf_unchecked(k, population, successes, draws);
-                if (e > max_exponent) max_exponent = e;
+            // Terms rise while e^t P(k+1)/P(k) > 1, a ratio that only falls, so bisect for the peak.
+            int peak = lo;
+            for (int right = hi; peak < right;) {
+                const int mid = peak + (right - peak) / 2;
+                if (std::log(step_up(mid, population, successes, draws)) + t > 0.0) {
+                    peak = mid + 1;
+                } else {
+                    right = mid;
+                }
             }
 
-            if (!std::isfinite(max_exponent)) {
-                return std::numeric_limits<double>::quiet_NaN();
+            // Near t = 0 the log below would cancel, so expand around the mean:
+            // K(t) = t E[X] + log(1 + E[e^(t(X - E[X])) - 1]).
+            if (std::fabs(t) * (hi - lo) < 1.0) {
+                const double mean = hypergeometric_mean(population, successes, draws);
+                const double at_peak = std::exp(log_pmf_unchecked(peak, population, successes, draws));
+                double shift = at_peak * std::expm1(t * (peak - mean));
+                double p = at_peak;
+                for (int j = peak - 1; j >= lo && p > at_peak * 1e-20; --j) {
+                    p /= step_up(j, population, successes, draws);
+                    shift += p * std::expm1(t * (j - mean));
+                }
+                p = at_peak;
+                for (int j = peak; j < hi && p > at_peak * 1e-20; ++j) {
+                    p *= step_up(j, population, successes, draws);
+                    shift += p * std::expm1(t * (j + 1 - mean));
+                }
+                return t * mean + std::log1p(shift);
             }
 
-            double sum = 0.0;
-            for (int k = lo; k <= hi; ++k) {
-                const double e = t * static_cast<double>(k) + log_pmf_unchecked(k, population, successes, draws);
-                sum += std::exp(e - max_exponent);
-            }
-
-            return max_exponent + std::log(sum);
+            const double around_peak = sum_below(peak, lo, t, population, successes, draws) +
+                                       sum_above(peak, hi, t, population, successes, draws) - 1.0;
+            return t * peak + log_pmf_unchecked(peak, population, successes, draws) + std::log(around_peak);
         }
     } // namespace
 

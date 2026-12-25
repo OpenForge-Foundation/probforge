@@ -52,7 +52,7 @@ class Gamma:
     correctly.
 
     The CDF is the regularized lower incomplete gamma function, evaluated
-    iteratively, so it is accurate to roughly 1e-12 rather than to machine
+    iteratively, so it is accurate to roughly 1e-13 rather than to machine
     epsilon.
 
     This class is scalar-only; there is no batch or CUDA path for it yet.
@@ -181,7 +181,7 @@ class Gamma:
 
         Notes
         -----
-        Evaluated iteratively, so it is accurate to roughly 1e-12 rather than to
+        Evaluated iteratively, so it is accurate to roughly 1e-13 rather than to
         machine epsilon.
         """
         self._validate_inputs(x=x)
@@ -349,7 +349,7 @@ class Gamma:
 
         Notes
         -----
-        Evaluated iteratively, so it is accurate to roughly 1e-12 rather than to
+        Evaluated iteratively, so it is accurate to roughly 1e-13 rather than to
         machine epsilon.
         Parameters are validated on every call, so this form is slower than
         building an instance when evaluating repeatedly.
