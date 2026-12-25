@@ -42,8 +42,7 @@ anything protocol-level. Reports worth filing privately include:
 
 Out of scope, and better as ordinary public issues:
 
-- numerical inaccuracy, overflow to `inf`/`NaN`, or precision loss that does not corrupt memory — for
-  example the known `std::tgamma` overflow in `negative_binomial_pmf_scalar`
+- numerical inaccuracy, overflow to `inf`/`NaN`, or precision loss that does not corrupt memory
 - resource exhaustion from deliberately enormous inputs
 - crashes only reachable by calling private (`_`-prefixed) functions with invalid arguments
 - issues in dependencies; report those upstream

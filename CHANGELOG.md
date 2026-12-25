@@ -145,7 +145,8 @@ call in `CMakeLists.txt`.
   against the run's measured noise, and times the CUDA paths when they are built.
 - Type stubs for the compiled extension (`_probforge.pyi`), with a CI check that keeps them in step with the
   bindings.
-- A PyPI release workflow using Trusted Publishing, with a TestPyPI dry-run option.
+- A PyPI release workflow using Trusted Publishing, with a TestPyPI dry-run option. Only a tag matching the
+  project version can publish to PyPI, and the job holding the credential installs nothing.
 - Cross-platform wheel building in CI via `cibuildwheel` — Linux x86_64, Windows AMD64, and macOS
   x86_64 + arm64, for CPython 3.10 through 3.14.
 - An install-from-sdist check in CI, exercising the source path an end user takes on any platform without

@@ -15,8 +15,7 @@ optional CUDA acceleration.
 
 ## Installation
 
-> **Not on PyPI yet.** The name `probforge` there belongs to an unrelated distance-metrics library, so
-> `pip install probforge` will **not** get this project. Build from a checkout for now.
+> **Not on PyPI yet.** Build from a checkout for now.
 
 ```bash
 git clone https://github.com/OpenForge-Foundation/probforge.git

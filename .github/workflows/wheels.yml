@@ -3,15 +3,23 @@ name: Build Wheels
 # Builds the binary wheels that get published to PyPI, one per (platform,
 # Python version) pair, plus the source distribution.
 #
-# This is the expensive workflow -- four runners x five Python versions -- so
-# it is deliberately scoped to `main` only. The cheap per-push checks live in
-# python-distro.yml and clang-format.yml.
+# This is the expensive workflow -- three runners x five Python versions -- so
+# it runs only for `main` and for pull requests that change how the package is
+# built. The cheap per-push checks live in python-distro.yml and
+# clang-format.yml.
 #
 # build_all.ps1 is unaffected and remains the supported way to produce Windows
 # wheels locally; this workflow is the cross-platform equivalent for CI.
 on:
     push:
         branches: [ main ]
+    pull_request:
+        paths:
+            - 'CMakeLists.txt'
+            - 'MANIFEST.in'
+            - 'pyproject.toml'
+            - 'setup.py'
+            - '.github/workflows/wheels.yml'
     workflow_dispatch:
     # Lets release.yml reuse this matrix instead of duplicating it.
     workflow_call:
@@ -31,7 +39,7 @@ jobs:
         runs-on: ${{ matrix.os }}
         strategy:
             # Build every platform even after one fails, so a single broken
-            # target does not hide the state of the other three.
+            # target does not hide the state of the others.
             fail-fast: false
             matrix:
                 include:
@@ -50,7 +58,7 @@ jobs:
                 uses: actions/checkout@v7
 
             -   name: Build and test wheels
-                uses: pypa/cibuildwheel@v4.2.0
+                uses: pypa/cibuildwheel@1828c10ab37f080699c7b81cea34097c684a7074 # v4.2.0
                 env:
                     # Matches requires-python = ">=3.10" in pyproject.toml.
                     CIBW_BUILD: cp310-* cp311-* cp312-* cp313-* cp314-*
