@@ -132,7 +132,9 @@ def test_forked_children_draw_different_samples():
     probforge.seed(1)
     read_end, write_end = os.pipe()
     if os.fork() == 0:
-        os.write(write_end, repr(Normal(0, 1).sample()).encode())
-        os._exit(0)
+        try:
+            os.write(write_end, repr(Normal(0, 1).sample()).encode())
+        finally:
+            os._exit(0)  # never let the child carry on with the test run
     os.wait()
     assert os.read(read_end, 64).decode() != repr(Normal(0, 1).sample())

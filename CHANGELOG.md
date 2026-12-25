@@ -202,6 +202,7 @@ call in `CMakeLists.txt`.
 
 - Sampling draws one variate per call, which makes bulk generation 30–100x slower than numpy. There is no
   batch sampling entry point yet.
+- `hypergeometric_sample` takes time proportional to `draws`, which is seconds once that reaches a billion.
 - The `*_cpu` bindings do not expose the `step_size` default that the C++ headers declare, and `step_size`
   is a `double` for the continuous distributions but an `int` for the discrete ones.
 - CI compiles the CUDA backend (on Linux, in the type-stub job) but has no GPU runner, so the CUDA
