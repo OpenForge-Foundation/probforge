@@ -375,3 +375,9 @@ def test_sample_does_not_wrap_for_large_lambda(lam):
 def test_cgf_keeps_its_digits_for_small_t():
     """e^t - 1 cancels near 0; K(t) is lambda t to first order."""
     assert Poisson(2.5).cgf(1e-14) == pytest.approx(2.5e-14, rel=1e-12, abs=0.0)
+
+
+@pytest.mark.parametrize("x, lam, want", [(1e12, 1e-300, 1.0), (1e12, 1e300, 0.0), (1e300, 1e300, 0.5)])
+def test_cdf_is_never_nan_for_extreme_arguments(x, lam, want):
+    """Ratios of x to lambda past the double range must still give a probability."""
+    assert Poisson(lam).cdf(x) == want

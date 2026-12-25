@@ -27,7 +27,11 @@ namespace probforge::math::detail {
             if (x == 0.0) return m;
             const double diff = x - m;
             const double u = 0.5 * diff / (0.5 * x + 0.5 * m);
-            if (!(std::fabs(u) <= 0.1)) return x * std::log(x / m) - diff;
+            if (!(std::fabs(u) <= 0.1)) {
+                const double ratio = x / m;
+                const bool in_range = ratio > 0.0 && std::isfinite(ratio);
+                return x * (in_range ? std::log(ratio) : std::log(x) - std::log(m)) - diff;
+            }
 
             const double u2 = u * u;
             double sum = diff * u;
@@ -45,6 +49,7 @@ namespace probforge::math::detail {
         // term. The error is O(1/a^2), below double precision where this is used.
         double gamma_asymptotic(const double a, const double x, const bool upper) {
             const double d = deviance(a, x);
+            if (d > 800.0) return (x < a) == upper ? 1.0 : 0.0; // e^-d is 0, so nothing is left to correct
             const double sign = (x < a) ? -1.0 : 1.0;
             const double eta = sign * std::sqrt(2.0 * d / a);
             const double correction = -1.0 / 3.0 + eta * (1.0 / 12.0 + eta * (-2.0 / 135.0 + eta / 864.0));
